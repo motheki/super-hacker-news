@@ -21,5 +21,5 @@ export function redirectLegacy(url: URL) {
   if (url.hostname !== LEGACY_SITE_HOST) return null;
 
   const target = new URL(`${url.pathname}${url.search}`, SITE_URL);
-  return Response.redirect(target, PERMANENT_REDIRECT_STATUS);
+  return Response.redirect(target.href, PERMANENT_REDIRECT_STATUS);
 }

@@ -67,7 +67,10 @@ const RULES: Readonly<Partial<Record<CodeLanguage, readonly Rule[]>>> = {
     [/^ *#\s*(define|ifdef|ifndef|endif|pragma)\b/mu, 3],
     [/\bint\s+main\s*\(/u, 3],
     [/\bstd::\w+/u, 3],
-    [/\b(cout|cerr|endl)\b|\bstd::(vector|unique_ptr|shared_ptr|optional|move)\b|\bauto&?\s+\w+\s*[=:]/u, 2],
+    [
+      /\b(cout|cerr|endl)\b|\bstd::(vector|unique_ptr|shared_ptr|optional|move)\b|\bauto&?\s+\w+\s*[=:]/u,
+      2,
+    ],
     [/\btemplate\s*<|\b(nullptr|constexpr|noexcept)\b/u, 3],
     [/\b(printf|fprintf|malloc|free|sizeof|memcpy|strlen)\s*\(/u, 2],
     [/\b(void|char|int|float|double|size_t|u?int\d+_t|unsigned|long)\s+\**\w+\s*[(=;[]/u, 2],
