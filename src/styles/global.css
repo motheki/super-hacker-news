@@ -47,13 +47,75 @@ html {
   scroll-padding-top: 5rem;
 }
 
-/* Astro controls the 120ms content fade. Disable the browser's separate
-   geometry animation so long feeds, short profiles, and restored scroll
-   positions don't stretch or slide for the default 250ms. */
+/* Page navigations crossfade through cross-document view transitions; no
+   client router is involved. Browsers without support navigate instantly.
+   https://developer.mozilla.org/en-US/docs/Web/CSS/@view-transition */
+@view-transition {
+  navigation: auto;
+}
+
+.site-header {
+  view-transition-name: header;
+}
+
+#content {
+  view-transition-name: content;
+}
+
+/* Only the content fades. Disable the browser's separate geometry animation
+   so long feeds, short profiles, and restored scroll positions don't stretch
+   or slide for the default 250ms. */
 ::view-transition-group(root),
 ::view-transition-group(header),
 ::view-transition-group(content) {
   animation: none;
+}
+
+/* The page and the toolbar stay steady: show the new state immediately. */
+::view-transition-old(root),
+::view-transition-old(header) {
+  animation: none;
+  mix-blend-mode: normal;
+  opacity: 0;
+}
+
+::view-transition-new(root),
+::view-transition-new(header) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+/* A neutral fade suits topic switches, pagination, and detail/history navigation. */
+::view-transition-old(content) {
+  animation: 120ms cubic-bezier(0.76, 0, 0.24, 1) both content-fade-out;
+}
+
+::view-transition-new(content) {
+  animation: 120ms cubic-bezier(0.76, 0, 0.24, 1) both content-fade-in;
+}
+
+@keyframes content-fade-in {
+  from {
+    mix-blend-mode: plus-lighter;
+    opacity: 0;
+  }
+
+  to {
+    mix-blend-mode: plus-lighter;
+    opacity: 1;
+  }
+}
+
+@keyframes content-fade-out {
+  from {
+    mix-blend-mode: plus-lighter;
+    opacity: 1;
+  }
+
+  to {
+    mix-blend-mode: plus-lighter;
+    opacity: 0;
+  }
 }
 
 body {
@@ -719,5 +781,10 @@ details[open] > .comment-info > .open-label {
   *::before,
   *::after {
     transition-duration: 0s !important;
+  }
+
+  ::view-transition-old(content),
+  ::view-transition-new(content) {
+    animation: none;
   }
 }

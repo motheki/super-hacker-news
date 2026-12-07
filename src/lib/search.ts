@@ -169,10 +169,7 @@ function parseHit(value: unknown, now: number): SearchItem | null {
   const url = typeof value.url === "string" && value.url.length > 0 ? value.url : undefined;
   const domain = getDomain(url);
   const highlight = isRecord(value._highlightResult) ? value._highlightResult.title : undefined;
-  const titleSegments = toTitleSegments(
-    title,
-    isRecord(highlight) ? highlight.value : undefined,
-  );
+  const titleSegments = toTitleSegments(title, isRecord(highlight) ? highlight.value : undefined);
 
   return {
     id,
@@ -234,7 +231,7 @@ export function buildSearchUrl(params: SearchParams, now: number) {
   }
   if (filters.length > 0) search.set("numericFilters", filters.join(","));
 
-  return `${ALGOLIA_API}/${endpoint}?${search}`;
+  return `${ALGOLIA_API}/${endpoint}?${search.toString()}`;
 }
 
 export function searchStories(params: SearchParams) {

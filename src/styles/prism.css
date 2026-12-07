@@ -1,5 +1,5 @@
 /*
- * Grayscale theme for the tokens Astro's <Prism /> component emits.
+ * Grayscale theme for the tokens Prism emits; see src/lib/highlight.ts.
  *
  * Shades mix the text color toward the page, so they follow the theme
  * variables in global.css. Each keeps at least 4.5:1 contrast on the code

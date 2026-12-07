@@ -1,4 +1,4 @@
-/_astro/*
+/assets/*
   Cache-Control: public, max-age=31536000, immutable
 
 /favicon.ico
@@ -8,12 +8,6 @@
   Cache-Control: public, max-age=86400
 
 /super-hn-monochrome.ico
-  Cache-Control: public, max-age=86400
-
-/manifest.webmanifest
-  Cache-Control: public, max-age=86400
-
-/robots.txt
   Cache-Control: public, max-age=86400
 
 /*
