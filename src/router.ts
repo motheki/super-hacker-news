@@ -3,6 +3,7 @@ import { manifestRoute, robotsRoute, sitemapRoute } from "~/routes/meta";
 import { postRoute } from "~/routes/post";
 import { notFound, redirect } from "~/routes/respond";
 import { searchRoute } from "~/routes/search";
+import { suggestRoute } from "~/routes/suggest";
 import { userRoute } from "~/routes/user";
 
 /** Path segments, percent-decoded. A trailing slash is ignored; malformed escapes match nothing. */
@@ -32,6 +33,7 @@ export async function route(url: URL): Promise<Response> {
     if (first === "search") return searchRoute(url);
   }
   if (rest.length === 0 && second !== undefined) {
+    if (first === "search" && second === "suggest") return suggestRoute(url);
     if (first === "post") return postRoute(url, second);
     if (first === "user") return userRoute(url, second);
   }

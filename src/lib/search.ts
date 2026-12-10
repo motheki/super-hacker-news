@@ -9,18 +9,22 @@ const SEARCH_TIMEOUT_MS = 4_000;
 const MAX_HITS = 1_000;
 
 export const HITS_PER_PAGE = 30;
+/** How many stories the search palette lists, and the shortest query it searches for. */
+export const SUGGEST_HITS = 8;
+export const SUGGEST_MIN_LENGTH = 2;
 export const MAX_SEARCH_PAGE = Math.ceil(MAX_HITS / HITS_PER_PAGE);
 export const MAX_QUERY_LENGTH = 200;
 
 export const SEARCH_SORTS = ["relevance", "date"] as const;
 export type SearchSort = (typeof SEARCH_SORTS)[number];
 
+/** `short` labels the range where space is tight, as in the search palette. */
 export const SEARCH_RANGES = [
-  { value: "all", label: "All time", seconds: 0 },
-  { value: "day", label: "Past 24 hours", seconds: 86_400 },
-  { value: "week", label: "Past week", seconds: 7 * 86_400 },
-  { value: "month", label: "Past month", seconds: 30 * 86_400 },
-  { value: "year", label: "Past year", seconds: 365 * 86_400 },
+  { value: "all", label: "All time", short: "All", seconds: 0 },
+  { value: "day", label: "Past 24 hours", short: "Day", seconds: 86_400 },
+  { value: "week", label: "Past week", short: "Week", seconds: 7 * 86_400 },
+  { value: "month", label: "Past month", short: "Month", seconds: 30 * 86_400 },
+  { value: "year", label: "Past year", short: "Year", seconds: 365 * 86_400 },
 ] as const;
 export type SearchRange = (typeof SEARCH_RANGES)[number]["value"];
 
@@ -92,6 +96,10 @@ export function searchHref(params: Partial<SearchParams>) {
 
   return value.length > 0 ? `/search?${value}` : "/search";
 }
+
+/** "1 result", "12,345 results". */
+export const formatResultCount = (total: number) =>
+  `${total.toLocaleString("en-US")} ${total === 1 ? "result" : "results"}`;
 
 /**
  * Advanced syntax from hn.algolia.com/help:
@@ -210,13 +218,13 @@ export function parseSearchResponse(value: unknown, now: number): SearchResults 
 }
 
 /** Build the Algolia request; `now` is rounded so range filters share an upstream cache entry. */
-export function buildSearchUrl(params: SearchParams, now: number) {
+export function buildSearchUrl(params: SearchParams, now: number, hitsPerPage = HITS_PER_PAGE) {
   const parsed = parseAdvancedQuery(params.query);
   const endpoint = params.sort === "date" ? "search_by_date" : "search";
   const search = new URLSearchParams({
     query: parsed.query,
     tags: ["story", ...parsed.tags].join(","),
-    hitsPerPage: String(HITS_PER_PAGE),
+    hitsPerPage: String(hitsPerPage),
     page: String(params.page - 1),
     // Hits otherwise carry every comment id; we only render these fields.
     attributesToRetrieve: "title,url,author,points,num_comments,created_at_i",
@@ -234,10 +242,11 @@ export function buildSearchUrl(params: SearchParams, now: number) {
   return `${ALGOLIA_API}/${endpoint}?${search.toString()}`;
 }
 
-export function searchStories(params: SearchParams) {
+export function searchStories(params: SearchParams, hitsPerPage = HITS_PER_PAGE) {
   const now = Math.floor(Date.now() / 1_000);
+  const url = buildSearchUrl(params, now, hitsPerPage);
 
-  return fetchJson(buildSearchUrl(params, now), (value) => parseSearchResponse(value, now), {
+  return fetchJson(url, (value) => parseSearchResponse(value, now), {
     cacheTtlSeconds: SEARCH_CACHE_SECONDS,
     operation: "search",
     provider: "algolia",

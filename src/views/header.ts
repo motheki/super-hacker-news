@@ -3,7 +3,12 @@ import headerIcon from "~/assets/header-icon-192.png";
 import { REPOSITORY_URL } from "~/lib/site";
 import { attrs, html } from "~/lib/template";
 import { TOPICS } from "~/lib/topic";
+import { searchIcon } from "~/views/palette";
 
+/**
+ * The search link opens /search. src/client/palette.js turns it into the button that opens the
+ * search palette, and fills in the keyboard shortcut.
+ */
 export function header(currentPath: string) {
   return html`<header class="site-header">
     <a aria-label="Super HN home" class="brand" data-prefetch href="/top">
@@ -30,15 +35,13 @@ export function header(currentPath: string) {
     <a${attrs({
       "aria-current": currentPath === "/search" ? "page" : undefined,
       "aria-label": "Search Hacker News",
-      class: "icon-link",
-      "data-prefetch": true,
+      class: "icon-link search-trigger",
       href: "/search",
       title: "Search Hacker News",
     })}>
-      <svg aria-hidden="true" class="icon-stroke" height="22" viewBox="0 0 24 24" width="22">
-        <circle cx="10.5" cy="10.5" r="6.5"></circle>
-        <path d="m15.5 15.5 5 5"></path>
-      </svg>
+      ${searchIcon(22)}
+      <span class="search-trigger-label">Search Hacker News</span>
+      <kbd class="search-trigger-kbd" hidden></kbd>
     </a>
 
     <a

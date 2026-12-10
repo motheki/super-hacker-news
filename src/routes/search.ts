@@ -1,9 +1,10 @@
-import searchScript from "~/client/search.js?raw";
+import searchScript from "~/client/search.js?url";
 import { SEARCH_CACHE } from "~/lib/cache";
 import {
   HITS_PER_PAGE,
   MAX_QUERY_LENGTH,
   SEARCH_RANGES,
+  formatResultCount,
   readSearchParams,
   searchHref,
   searchStories,
@@ -14,7 +15,7 @@ import { htmlResponse, notFound, unavailable } from "~/routes/respond";
 import { layout } from "~/views/layout";
 import { feedItem } from "~/views/story";
 
-const SEARCH_SCRIPT = rawTextElement("script", searchScript, { type: "module" });
+const SEARCH_SCRIPT = rawTextElement("script", "", { src: searchScript, type: "module" });
 
 /** `/search`. The page renders from its URL, so it works without JavaScript. */
 export async function searchRoute(url: URL) {
@@ -36,9 +37,6 @@ export async function searchRoute(url: URL) {
   const { query, sort, range, page } = params;
   const hasPrevious = page > 1;
   const hasNext = page < results.totalPages;
-  const resultLabel = `${results.totalHits.toLocaleString("en-US")} ${
-    results.totalHits === 1 ? "result" : "results"
-  }`;
 
   const body = layout(
     {
@@ -91,7 +89,7 @@ export async function searchRoute(url: URL) {
               </p>
             </div>`
           : html`<p aria-live="polite" class="meta search-summary">
-                ${resultLabel}${page > 1 && html` · page ${page}`}
+                ${formatResultCount(results.totalHits)}${page > 1 && html` · page ${page}`}
               </p>
               <div class="feed">
                 ${results.items.map((item, index) =>
