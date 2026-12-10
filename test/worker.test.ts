@@ -163,6 +163,8 @@ describe("feeds", () => {
     );
     expect(body).toContain("<title>New | Super HN</title>");
     expect(body).toContain('<link rel="canonical" href="https://superhn.org/new/2"');
+    expect(body).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"');
+    expect(body).not.toMatch(/<link[^>]+href="data:/u);
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');
     expect(body).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(body).toContain('href="/new/3"');

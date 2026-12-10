@@ -1,4 +1,3 @@
-import appleTouchIcon from "~/assets/apple-touch-icon.png";
 import favicon32Dark from "~/assets/favicon-32-dark.png";
 import favicon32 from "~/assets/favicon-32.png";
 import socialImage from "~/assets/super-hn-social.png";
@@ -98,7 +97,7 @@ export function layout(options: PageOptions, content: Renderable) {
           sizes="32x32"
           type="image/png"
         />
-        <link rel="apple-touch-icon" href="${appleTouchIcon}" />
+        <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}

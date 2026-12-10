@@ -7,6 +7,10 @@ export default defineConfig({
   },
   plugins: [cloudflare()],
   resolve: { tsconfigPaths: true },
+  build: {
+    // Safari ignores icons with data: URLs, so icons in HTML and the manifest need real URLs.
+    assetsInlineLimit: 0,
+  },
   lint: {
     options: { typeAware: true, typeCheck: true },
   },
