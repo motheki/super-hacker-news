@@ -1,4 +1,4 @@
-// Search as you type. Inlined into /search by src/routes/search.ts, which works without it.
+// Search as you type. Loaded by /search (src/routes/search.ts), which works without it.
 // Results are fetched as the same server-rendered page and swapped in below the form, so the
 // input keeps its focus and caret while typing.
 

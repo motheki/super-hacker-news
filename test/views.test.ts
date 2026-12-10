@@ -2,6 +2,7 @@ import { describe, expect, it } from "vite-plus/test";
 import type { Comment } from "~/lib/post";
 import { comments } from "~/views/comment";
 import { layout } from "~/views/layout";
+import { paletteResults } from "~/views/palette";
 import { richText } from "~/views/rich-text";
 import { feedItem } from "~/views/story";
 
@@ -127,6 +128,50 @@ describe("feedItem", () => {
   });
 });
 
+describe("paletteResults", () => {
+  const params = { page: 1, query: 'tabs "vs" <spaces>', range: "all", sort: "relevance" } as const;
+  const item = {
+    comments_count: 1,
+    domain: "example.com",
+    id: 42,
+    points: 1,
+    time: 0,
+    time_ago: "1 hour ago",
+    title: "Tabs <vs> spaces",
+    type: "story",
+    url: "https://example.com/a",
+    user: "alice",
+  };
+
+  it("lists each story as an option that opens its discussion", () => {
+    const output = paletteResults(params, { items: [item], totalHits: 1, totalPages: 1 });
+
+    expect(output.startsWith('<div data-status="1 result">')).toBe(true);
+    expect(output).toContain('href="/post/42" id="palette-option-42" role="option"');
+    expect(output).toContain(
+      'Tabs &lt;vs&gt; spaces<span class="faint domain"> (example.com)</span>',
+    );
+    expect(output).toContain(
+      "<span>alice</span> <span>1 point</span> <span>1 comment</span> <span>1 hour ago</span>",
+    );
+    expect(output).not.toContain("example.com/a");
+    expect(output).not.toContain("palette-option-all");
+  });
+
+  it("links to every result when there are more than it lists", () => {
+    const output = paletteResults(params, { items: [item], totalHits: 2, totalPages: 1 });
+
+    expect(output).toContain('href="/search?q=tabs+%22vs%22+%3Cspaces%3E" id="palette-option-all"');
+    expect(output).toContain("<span>All 2 results</span>");
+  });
+
+  it("says so when nothing matches", () => {
+    const output = paletteResults(params, { items: [], totalHits: 0, totalPages: 0 });
+
+    expect(output).toMatch(/^<div data-status="No results">\s*<\/div>$/u);
+  });
+});
+
 describe("layout", () => {
   it("builds the document around the content", () => {
     const output = layout({ path: "/ask", title: "Ask" }, "a < b");
@@ -139,6 +184,28 @@ describe("layout", () => {
     );
     expect(output).toContain('<main id="content">a &lt; b</main>');
     expect(output).not.toContain('name="robots"');
+  });
+
+  it("puts the search palette, its script, and a link that works without it on every page", () => {
+    const output = layout({ path: "/ask" }, "");
+
+    expect(output).toMatch(/<script src="[^"]*palette[^"]*\.js" type="module"><\/script>/u);
+    expect(output).toContain(
+      '<a aria-label="Search Hacker News" class="icon-link search-trigger" href="/search"',
+    );
+    expect(output).toContain('<kbd class="search-trigger-kbd" hidden></kbd>');
+    expect(output).toContain(
+      '<dialog aria-label="Search Hacker News" class="palette" data-min-length="2">',
+    );
+    expect(output).toContain('<input checked name="range" type="radio" value="all">');
+    // The hint shows only while the list is empty, which a stray space would end.
+    expect(output).toContain('id="palette-list" role="listbox"></div>');
+  });
+
+  it("marks the search link as current on the search page", () => {
+    expect(layout({ path: "/search" }, "")).toContain(
+      '<a aria-current="page" aria-label="Search Hacker News" class="icon-link search-trigger"',
+    );
   });
 
   it("keeps structured data from closing its script element", () => {

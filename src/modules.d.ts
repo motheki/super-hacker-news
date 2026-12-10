@@ -10,8 +10,8 @@ declare module "*.css?inline" {
   export default css;
 }
 
-/** Unprocessed file text. */
-declare module "*?raw" {
-  const text: string;
-  export default text;
+/** The public, content-hashed URL of a file served as-is. */
+declare module "*?url" {
+  const url: string;
+  export default url;
 }

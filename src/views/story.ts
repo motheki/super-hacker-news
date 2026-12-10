@@ -13,6 +13,14 @@ interface StoryMeta {
 
 type FeedStory = TopicItem & { readonly titleSegments?: readonly TitleSegment[] };
 
+/** The title, with any words a search matched marked. */
+export const storyTitle = ({ title, titleSegments }: FeedStory) =>
+  titleSegments === undefined
+    ? title
+    : titleSegments.map((segment) =>
+        segment.match ? html`<mark>${segment.text}</mark>` : segment.text,
+      );
+
 export const storyDomain = (value: string | undefined) =>
   value !== undefined && value.length > 0 && html`<span class="faint domain"> (${value})</span>`;
 
@@ -45,16 +53,9 @@ export function feedItem(item: FeedStory, index: number) {
     href: externalUrl ?? `/post/${item.id}`,
     rel: externalUrl === null ? undefined : "noreferrer noopener",
   });
-  const title =
-    item.titleSegments === undefined
-      ? item.title
-      : item.titleSegments.map((segment) =>
-          segment.match ? html`<mark>${segment.text}</mark>` : segment.text,
-        );
-
   return html`<article class="feed-item post-card">
     <span aria-hidden="true" class="feed-index">${index}</span>
-    <h2><a${link}>${title}${storyDomain(item.domain)}</a></h2>
+    <h2><a${link}>${storyTitle(item)}${storyDomain(item.domain)}</a></h2>
     ${
       item.type === "job"
         ? html`<p class="meta">${item.time_ago}</p>`

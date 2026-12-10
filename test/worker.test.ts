@@ -38,6 +38,7 @@ describe("redirects", () => {
       ["/top?page=3", "/top/3"],
       ["/top/1", "/top"],
       ["/search/?q=rust", "/search?q=rust"],
+      ["/search/suggest/?q=rust", "/search/suggest?q=rust"],
       ["/post/8863?x=1", "/post/8863"],
     ] as const) {
       const response = await get(path);
@@ -174,5 +175,79 @@ describe("feeds", () => {
     stubUpstream([]);
 
     expect((await get("/top/5")).status).toBe(404);
+  });
+});
+
+describe("search", () => {
+  const hit = {
+    _highlightResult: { title: { value: "Tabs <em><vs></em> spaces" } },
+    author: "alice",
+    created_at_i: 1_700_000_000,
+    num_comments: 1,
+    objectID: "42",
+    points: 7,
+    title: "Tabs <vs> spaces",
+    url: "https://example.com/tabs",
+  };
+
+  it("renders the results page from its URL and loads its script", async () => {
+    const requested = stubUpstream({ hits: [hit], nbHits: 1, nbPages: 1 });
+    const response = await get("/search?q=tabs&sort=date");
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(requested).toHaveLength(1);
+    expect(requested[0]).toContain("/search_by_date?query=tabs&");
+    expect(requested[0]).toContain("hitsPerPage=30");
+    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
+    expect(body).toContain("<title>Search: tabs | Super HN</title>");
+    expect(body).toContain("Tabs <mark>&lt;vs&gt;</mark> spaces");
+    expect(body).toMatch(/<script src="[^"]*search[^"]*\.js" type="module"><\/script>/u);
+  });
+
+  it("answers the palette with a cacheable fragment of the first stories", async () => {
+    const requested = stubUpstream({ hits: [hit], nbHits: 1234, nbPages: 155 });
+    const response = await get("/search/suggest?q=tabs&range=week&sort=date&page=3");
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(requested).toHaveLength(1);
+    // The palette always asks for the most relevant stories.
+    expect(requested[0]).toContain("/search?query=tabs&");
+    expect(requested[0]).toContain("hitsPerPage=8&page=0&");
+    expect(requested[0]).toContain("numericFilters=created_at_i%3E");
+    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
+    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
+    expect(response.headers.get("x-robots-tag")).toBe("noindex");
+    expect(body.startsWith('<div data-status="1,234 results">')).toBe(true);
+    expect(body).not.toContain("<html");
+    expect(body).toContain(
+      '<a class="palette-option" data-prefetch href="/post/42" id="palette-option-42" role="option" tabindex="-1">',
+    );
+    expect(body).toContain("Tabs <mark>&lt;vs&gt;</mark> spaces");
+    expect(body).toContain('href="/search?q=tabs&amp;range=week" id="palette-option-all"');
+    expect(body).toContain("<span>All 1,234 results</span>");
+  });
+
+  it("answers a query too short to search without asking upstream", async () => {
+    const requested = stubUpstream({ error: "unexpected" }, 500);
+    const response = await get("/search/suggest?q=t");
+
+    expect(response.status).toBe(200);
+    expect(requested).toEqual([]);
+    expect(await response.text()).toMatch(/^<div data-status="No results">\s*<\/div>$/u);
+  });
+
+  it("answers 503 when the search provider is down", async () => {
+    stubUpstream({ error: "down" }, 500);
+
+    for (const path of ["/search?q=tabs", "/search/suggest?q=tabs"]) {
+      const response = await get(path);
+
+      expect(response.status, path).toBe(503);
+      expect(response.headers.get("cache-control"), path).toBe("no-store");
+      expect(response.headers.get(EDGE_CACHE), path).toBe("no-store");
+    }
   });
 });

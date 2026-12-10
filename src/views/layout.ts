@@ -1,11 +1,13 @@
 import favicon32Dark from "~/assets/favicon-32-dark.png";
 import favicon32 from "~/assets/favicon-32.png";
 import socialImage from "~/assets/super-hn-social.png";
+import paletteScript from "~/client/palette.js?url";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, rawTextElement } from "~/lib/template";
 import globalStyles from "~/styles/global.css?inline";
 import prismStyles from "~/styles/prism.css?inline";
 import { header } from "~/views/header";
+import { palette } from "~/views/palette";
 
 export interface PageOptions {
   /** Defaults to `path`. */
@@ -32,6 +34,9 @@ const SPECULATION_RULES = rawTextElement(
   }),
   { type: "speculationrules" },
 );
+
+// Loaded from its own cached file, since every page uses it. Module scripts never block rendering.
+const PALETTE_SCRIPT = rawTextElement("script", "", { src: paletteScript, type: "module" });
 
 const WEBSITE_DATA = {
   "@context": "https://schema.org",
@@ -101,7 +106,8 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
-        ${rawTextElement("style", code ? globalStyles + prismStyles : globalStyles)} ${head}
+        ${rawTextElement("style", code ? globalStyles + prismStyles : globalStyles)}
+        ${PALETTE_SCRIPT} ${head}
       </head>
       <body>
         <a class="skip-link" href="#content">Skip to content</a>
@@ -109,6 +115,7 @@ export function layout(options: PageOptions, content: Renderable) {
           ${header(path)}
           <main id="content">${content}</main>
         </div>
+        ${palette()}
       </body>
     </html>`.value;
 }
