@@ -118,6 +118,7 @@ describe("static routes", () => {
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
     expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+    expect(body).toContain("User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n");
     expect(body).toContain("User-agent: GPTBot\nDisallow: /");
     expect(body).toContain("Sitemap: https://superhn.org/sitemap.xml");
   });

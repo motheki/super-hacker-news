@@ -35,7 +35,12 @@ const STATIC_OPTIONS = {
   headers: { "cache-control": `public, max-age=${STATIC_CACHE.maxAge}` },
 };
 
-const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\n\n${BLOCKED_AI_CRAWLERS.map(
+/**
+ * Profiles are left out of the sitemap and closed to crawlers. Crawlers walked them one
+ * name at a time, each a provider request and a render, and they were most of the
+ * Worker's requests. They stay open to readers who follow a link to one.
+ */
+const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n\n${BLOCKED_AI_CRAWLERS.map(
   (crawler) => `User-agent: ${crawler}\nDisallow: /`,
 ).join("\n\n")}\n\nSitemap: ${SITE_URL}/sitemap.xml\nHost: ${SITE_URL}\n`;
 
