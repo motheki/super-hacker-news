@@ -32,30 +32,29 @@ The search form works without JavaScript. With JavaScript, `src/client/search.js
 
 ## Development
 
-Use pnpm 12.29.0 to install packages and Node.js 22.23+, 24.22+, or 26.12+ to run the tools. The `packageManager` field pins pnpm, so Cloudflare Workers Builds installs with the same version from `pnpm-lock.yaml`. `pnpm-workspace.yaml` holds the pnpm settings: the `vite` and `vitest` overrides that Vite+ needs, and the packages allowed to run install scripts.
+Use Bun 1.4.5 to install packages and run the scripts, and the Node.js version in `.node-version` to run the tools. The `packageManager` field pins Bun, so Cloudflare Workers Builds installs with the same version from `bun.lock`. `cf` loads `cloudflare.config.ts` with Node.js; it does not run under the Bun runtime. The `vite` and `vitest` overrides that Vite+ needs are in `package.json`.
 
 ```sh
-pnpm install
-pnpm run dev
+bun install
+bun run dev
 ```
 
 ```sh
-pnpm run check
-pnpm run test
-pnpm run build
-pnpm run deploy
+bun run check
+bun run test
+bun run build
+bun run deploy
 ```
 
-- `dev`, `build`, and `deploy` run the project's own copy of `cf`: `cf dev`, `cf build`, and `cf deploy`. `cf` delegates the dev server and the build to Vite+, and writes the build to `.cloudflare/output/`.
-- Write `pnpm run deploy`, not `pnpm deploy`: the short form is a pnpm command of its own and does not run the script.
+- `dev`, `build`, `deploy`, and `previews` run the project's own copy of `cf`: `cf dev`, `cf build`, `cf deploy`, and `cf previews deploy`. `cf` delegates the dev server and the build to Vite+, and writes the build to `.cloudflare/output/`.
 - `check` generates the Worker's types into `.cloudflare/types/`, then formats, lints, and type-checks with `vp check`. `format` applies the formatter.
 - `test` runs the tests in `test/` inside the Workers runtime through `@cloudflare/vitest-plugin`.
 
-To try a production build without deploying, run `pnpm run build` and then `pnpm exec vp preview`, or `pnpm run deploy --prebuilt --dry-run`.
+To try a production build without deploying, run `bun run build` and then `bunx vp preview`, or `bun run deploy --prebuilt --dry-run`.
 
 ### Deployment
 
-Cloudflare Workers Builds builds every push with `pnpm run build`. A push to `master` deploys with `pnpm run deploy --prebuilt`. A push to any other branch uploads a Worker version without deploying it, with `pnpm exec cf workers versions create --prebuilt`.
+Cloudflare Workers Builds runs one command for each push, and the command builds before it uploads. A push to `master` deploys with `bun run deploy`. A push to any other branch deploys a preview with `bun run previews`.
 
 ## Structure
 
