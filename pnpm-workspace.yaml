@@ -1,0 +1,8 @@
+overrides:
+  vite: npm:@voidzero-dev/vite-plus-core@8.4.0
+  vitest: 5.1.2
+
+# pnpm runs install scripts only for the packages named here.
+allowBuilds:
+  esbuild: true
+  workerd: true

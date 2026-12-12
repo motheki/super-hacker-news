@@ -9,9 +9,9 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "bunx cf@latest dev",
-    "build": "bunx cf@latest build",
-    "deploy": "bunx cf@latest deploy",
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy",
     "check": "vp check",
     "test": "vp test"
   },
@@ -30,12 +30,8 @@
     "vite-plus": "1.9.0",
     "vitest": "5.1.2"
   },
-  "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0",
-    "vitest": "5.1.2"
-  },
   "engines": {
     "node": "^22.23.0 || ^24.22.0 || ^26.12.0"
   },
-  "packageManager": "bun@1.4.4"
+  "packageManager": "pnpm@12.29.0"
 }
