@@ -2,63 +2,53 @@ import { DomUtils, parseDocument } from "htmlparser2";
 import { isSafeExternalUrl } from "~/lib/link";
 import { parsePostId } from "~/lib/route";
 import type { TopicItem } from "~/lib/topic";
-import { fetchHtml } from "./client";
-import { getDomain } from "./format";
+import type { RequestBudget } from "./budget";
+import { fetchXml } from "./client";
+import { formatAge, getDomain } from "./format";
 
-const POOL_URL = "https://news.ycombinator.com/pool";
-const hasClass = (name: string) => (node: { attribs: Record<string, string> }) =>
-  node.attribs.class?.split(/\s+/u).includes(name) ?? false;
-
-// HN publishes Pool as HTML only. Each submission is followed by a separate metadata row.
-function parsePool(html: string) {
-  const { children } = parseDocument(html);
+// HN's API omits Pool. HNRSS publishes the current selection as a single RSS feed.
+function parsePool(xml: string) {
+  const { children } = parseDocument(xml, { xmlMode: true });
+  const now = Math.floor(Date.now() / 1000);
   const items: TopicItem[] = [];
-  for (const row of DomUtils.findAll(hasClass("athing"), children)) {
-    const id = parsePostId(row.attribs.id ?? "");
-    const line = DomUtils.findOne(hasClass("titleline"), row.children);
-    const link = line && DomUtils.findOne((node) => node.name === "a", line.children);
-    const meta = DomUtils.nextElementSibling(row);
-    if (id === null || !link || !meta) continue;
-
-    const age = DomUtils.findOne(hasClass("age"), meta.children);
-    const score = DomUtils.findOne(hasClass("score"), meta.children);
-    const author = DomUtils.findOne(
-      (node) => node.attribs.href?.startsWith("user?id=") ?? false,
-      meta.children,
+  for (const entry of DomUtils.getElementsByTagName("item", children)) {
+    const field = (name: string) => {
+      const element = DomUtils.findOne((node) => node.name === name, entry.children, false);
+      return element ? DomUtils.textContent(element).trim() : "";
+    };
+    const comments = field("comments");
+    const id = parsePostId(
+      comments.match(/^https:\/\/news\.ycombinator\.com\/item\?id=(\d+)$/u)?.[1] ?? "",
     );
-    const comments = DomUtils.textContent(meta).match(/(\d+)\s+comments?\b/u);
-    const url = link.attribs.href;
-    if (!age?.attribs.title) continue;
-    const time = Date.parse(`${age.attribs.title.split(" ")[0]}Z`);
-    if (!Number.isFinite(time)) continue;
+    const title = field("title");
+    const time = Date.parse(field("pubDate")) / 1000;
+    if (id === null || !title || !Number.isFinite(time)) continue;
 
+    const url = field("link");
+    // Only read the stats appended by HNRSS. Never render the supplied description.
+    const stats = field("description").match(/<p>Points: (\d+)<\/p>\s*<p># Comments: (\d+)<\/p>$/u);
     items.push({
       id,
-      title: DomUtils.textContent(link),
+      title,
+      time,
       type: "story",
-      time: time / 1000,
-      time_ago: DomUtils.textContent(age),
-      user: author && DomUtils.textContent(author),
-      points: score && Number.parseInt(DomUtils.textContent(score), 10),
-      comments_count: Number(comments?.[1] ?? 0),
-      ...(isSafeExternalUrl(url) ? { url, domain: getDomain(url) } : {}),
+      time_ago: formatAge(time, now),
+      user: field("dc:creator"),
+      points: stats ? Number(stats[1]) : null,
+      comments_count: Number(stats?.[2] ?? 0),
+      ...(url !== comments && isSafeExternalUrl(url) ? { url, domain: getDomain(url) } : {}),
     });
   }
-  if (items.length === 0) return null;
-
-  const more = DomUtils.findOne(hasClass("morelink"), children);
-  const href = more?.attribs.href;
-  const nextId = href ? parsePostId(new URL(href, POOL_URL).searchParams.get("next") ?? "") : null;
-  return { items, nextId };
+  return items.length > 0 ? items : null;
 }
 
-export async function fetchPool(cursor: number | null, rank: number) {
-  const url = cursor === null ? POOL_URL : `${POOL_URL}?next=${cursor}&n=${rank}`;
-  const feed = await fetchHtml(url, parsePool, {
-    cacheTtlSeconds: 60,
+export async function fetchPool(budget: RequestBudget) {
+  const items = await fetchXml("https://hnrss.org/pool", parsePool, {
+    budget,
+    cacheTtlSeconds: 300,
     operation: "pool",
-    provider: "hacker-news",
+    provider: "hnrss",
   });
-  if (!feed) throw new Error("No readable Pool stories");
-  return feed;
+  if (!items) throw new Error("No readable Pool stories");
+  return items;
 }

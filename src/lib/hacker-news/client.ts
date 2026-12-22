@@ -177,12 +177,18 @@ export function fetchJson<T>(
   return fetchUpstream(url, "application/json", (response) => response.json(), parse, options);
 }
 
-export function fetchHtml<T>(
+export function fetchXml<T>(
   url: string,
-  parse: (html: string) => T | null,
+  parse: (xml: string) => T | null,
   options: Readonly<FetchOptions>,
 ) {
-  return fetchUpstream(url, "text/html", (response) => response.text(), parse, options);
+  return fetchUpstream(
+    url,
+    "application/rss+xml, application/xml",
+    (response) => response.text(),
+    parse,
+    options,
+  );
 }
 
 async function fetchUpstream<Body, T>(

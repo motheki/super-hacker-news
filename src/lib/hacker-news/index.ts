@@ -10,6 +10,7 @@ import {
   getOfficialPostSummary,
   officialProvider,
 } from "./official";
+import { fetchPool } from "./pool";
 import { loadPost, type PostSelectionMetric } from "./post-loader";
 import { withPostCache } from "./post-cache";
 
@@ -18,6 +19,7 @@ function reportPostSelection(metric: PostSelectionMetric) {
 }
 
 export async function fetchTopicItems(topic: string, page: number, budget = new RequestBudget()) {
+  if (topic === "pool") return page === 1 ? fetchPool(budget) : null;
   return preferPrimary(
     "feed",
     () => aggregatedProvider.getTopics(topic, page, budget),

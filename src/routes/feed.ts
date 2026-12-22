@@ -1,6 +1,6 @@
 import { FEED_CACHE } from "~/lib/cache";
-import { DataUnavailableError, getTopicPage } from "~/lib/data";
-import { MAX_FEED_PAGE, parsePage, parsePostId } from "~/lib/route";
+import { DataUnavailableError, getTopicItems } from "~/lib/data";
+import { MAX_FEED_PAGE, parsePage } from "~/lib/route";
 import { html } from "~/lib/template";
 import { addServerTiming } from "~/lib/timing";
 import { TOPICS } from "~/lib/topic";
@@ -8,10 +8,7 @@ import { htmlResponse, notFound, redirect, unavailable } from "~/routes/respond"
 import { layout } from "~/views/layout";
 import { feedItem } from "~/views/story";
 
-function feedPath(name: string, page: number, cursor: number | null) {
-  const path = page === 1 ? `/${name}` : `/${name}/${page}`;
-  return cursor === null ? path : `${path}?next=${cursor}`;
-}
+const ITEMS_PER_PAGE = 30;
 
 /** `/:topicName` and `/:topicName/:page`. `pageParam` is the path after the topic, if any. */
 export async function feedRoute(url: URL, topicName: string, pageParam: string | undefined) {
@@ -20,38 +17,40 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
   if (topic === undefined || page === null) return notFound();
   if (pageParam !== undefined && page === 1) return redirect(`/${topic.name}`, 308);
 
-  const isPool = topic.name === "pool";
-  const cursor = isPool && page > 1 ? parsePostId(url.searchParams.get("next") ?? "") : null;
-  if (isPool && page > 1 && cursor === null) return notFound();
   const headers = new Headers();
-  let feed: Awaited<ReturnType<typeof getTopicPage>>;
+  let items: Awaited<ReturnType<typeof getTopicItems>>;
   const providerStart = performance.now();
   try {
-    feed = await getTopicPage(topic.value, page, cursor);
+    items = await getTopicItems(topic.value, page);
   } catch (error) {
-    if (error instanceof DataUnavailableError) return unavailable();
+    if (error instanceof DataUnavailableError) {
+      if (topic.name === "pool") return redirect("https://news.ycombinator.com/pool", 302);
+      return unavailable();
+    }
     throw error;
   } finally {
     addServerTiming(headers, "provider", performance.now() - providerStart);
   }
-  if (feed === null || (page > 1 && feed.items.length === 0)) return notFound(headers);
-  const { rank, items, nextId } = feed;
-  const nextPage = feedPath(topic.name, page + 1, nextId);
+  if (items === null || (page > 1 && items.length === 0)) return notFound(headers);
 
   const body = layout(
     {
-      canonical: feedPath(topic.name, page, cursor),
+      canonical: `/${topic.name}${page > 1 ? `/${page}` : ""}`,
       path: url.pathname,
       ...(topic.name === "top" ? {} : { title: topic.title }),
     },
     html`<section>
       <h1 class="visually-hidden">${topic.title}</h1>
-      <div class="feed">${items.map((item, index) => feedItem(item, index + rank))}</div>
+      <div class="feed">
+        ${items.map((item, index) => feedItem(item, index + 1 + ITEMS_PER_PAGE * (page - 1)))}
+      </div>
       ${
+        topic.name !== "pool" &&
         items.length > 0 &&
         page < MAX_FEED_PAGE &&
-        (!isPool || nextId !== null) &&
-        html`<a class="more-link text-link" data-prefetch href="${nextPage}"> More… </a>`
+        html`<a class="more-link text-link" data-prefetch href="/${topic.name}/${page + 1}">
+          More…
+        </a>`
       }
     </section>`,
   );

@@ -14,6 +14,8 @@ The header is a sticky rounded toolbar with topic links centered between the log
 
 Code blocks in posts, comments, and profiles are highlighted on the server with [Prism](https://prismjs.com/) as inset blocks that keep their indentation and scroll sideways instead of wrapping. Hacker News code carries no language, so `src/lib/code.ts` guesses one from the text and falls back to plain, unhighlighted text when unsure; indented quotes of ordinary prose wrap instead of scrolling. `src/styles/prism.css` colors tokens in shades of gray mixed from the theme's text color, with weight and slant for keywords and comments, so highlighting stays monochrome in both color schemes. `src/lib/highlight.ts` imports only the grammars that `src/lib/code.ts` can detect, which keeps the rest of Prism's grammars out of the Worker upload.
 
+The Pool section shows the current [HN RSS Pool feed](https://hnrss.org/pool) on a single page. If that feed is unavailable, the link temporarily redirects to Hacker News’s Second-Chance Pool.
+
 ## Search
 
 `/search` searches Hacker News stories through the [Algolia HN Search API](https://hn.algolia.com/api). The page renders on the server from its URL: `q` holds the query, `sort=date` orders by newest instead of relevance, `range` limits results to the past `day`, `week`, `month`, or `year`, and `page` paginates 30 results at a time up to Algolia's 1,000-hit limit. Default values are left out of the URL so equal searches share one cache entry. The query also accepts Algolia's advanced syntax: `author:pg` (or `by:pg`), `story:ID`, `points>N`, `comments>N`, `date>UNIX_TIME`, and quoted phrases. Matched words in titles are underlined.
