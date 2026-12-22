@@ -37,6 +37,8 @@ describe("redirects", () => {
       ["/top?utm_source=x", "/top"],
       ["/top?page=3", "/top/3"],
       ["/top/1", "/top"],
+      ["/pool/?x=1", "/pool"],
+      ["/pool/2/?next=202&x=1", "/pool/2?next=202"],
       ["/search/?q=rust", "/search?q=rust"],
       ["/search/suggest/?q=rust", "/search/suggest?q=rust"],
       ["/post/8863?x=1", "/post/8863"],
@@ -170,6 +172,61 @@ describe("feeds", () => {
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');
     expect(body).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(body).toContain('href="/new/3"');
+  });
+
+  it("renders Pool in HN order and follows its cursor for the next page", async () => {
+    const row = (id: number, href: string) => `<tr class="athing submission" id="${id}">
+      <td><span class="titleline"><a href="${href}">A &amp; B</a></span></td></tr>
+      <tr><td><span class="score">7 points</span> by <a href="user?id=alice">alice</a>
+      <span class="age" title="2026-12-22T16:57:38">2 hours ago</span>
+      <a href="item?id=${id}">1&nbsp;comment</a></td></tr>`;
+    const upstream = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Response(`<table>
+        ${row(303, "https://example.com/")}
+        ${row(101, "item?id=101")}
+        </table><a href="pool?next=202&amp;n=31" class="morelink">More</a>`),
+      )
+      .mockImplementationOnce(() => new Response(row(202, "javascript:alert(1)")));
+    vi.stubGlobal("fetch", upstream);
+
+    const response = await get("/pool");
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
+    expect(upstream.mock.calls[0]?.[0]).toBe("https://news.ycombinator.com/pool");
+    expect(body).toContain(
+      '<a aria-current="page" class="nav-link selected" data-prefetch href="/pool">Pool</a>',
+    );
+    expect(body).toContain('href="https://example.com/"');
+    expect(body).toContain('A &amp; B<span class="faint domain"> (example.com)</span>');
+    expect(body).toContain('class="story-link" data-prefetch href="/post/101"');
+    expect(body).toContain('class="story-author">alice</span>');
+    expect(body).toContain("7 points");
+    expect(body).toContain("1 comment");
+    expect(body).toContain('href="/post/303"');
+    expect(body.indexOf("/post/303")).toBeLessThan(body.indexOf("/post/101"));
+    expect(body).toContain('href="/pool/2?next=202"');
+
+    const second = await (await get("/pool/2?next=202")).text();
+    expect(upstream.mock.calls[1]?.[0]).toBe("https://news.ycombinator.com/pool?next=202&n=31");
+    expect(second).toContain('<link rel="canonical" href="https://superhn.org/pool/2?next=202"');
+    expect(second).toContain('class="feed-index">31</span>');
+    expect(second).toContain('class="story-link" data-prefetch href="/post/202"');
+    expect(second).not.toContain("javascript:alert");
+    expect(second).not.toContain('class="more-link');
+  });
+
+  it("rejects missing Pool cursors and avoids caching unreadable upstream pages", async () => {
+    const upstream = vi.fn(() => new Response("Sorry."));
+    vi.stubGlobal("fetch", upstream);
+    expect((await get("/pool/2")).status).toBe(404);
+    expect(upstream).not.toHaveBeenCalled();
+    const response = await get("/pool");
+    expect(response.status).toBe(503);
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
   });
 
   it("returns 404 for a page past the end of a feed", async () => {

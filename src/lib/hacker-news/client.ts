@@ -30,7 +30,7 @@ export interface UpstreamMetric {
   readonly subrequestsUsed?: number;
 }
 
-interface FetchJsonOptions {
+interface FetchOptions {
   readonly budget?: RequestBudget;
   readonly cacheTtlSeconds?: number;
   readonly fetcher?: Fetcher;
@@ -169,10 +169,28 @@ function budgetMetric(budget: RequestBudget | undefined): Partial<BudgetSnapshot
   return budget?.snapshot() ?? {};
 }
 
-export async function fetchJson<T>(
+export function fetchJson<T>(
   url: string,
   parse: JsonParser<T>,
-  options: Readonly<FetchJsonOptions>,
+  options: Readonly<FetchOptions>,
+): Promise<T | null> {
+  return fetchUpstream(url, "application/json", (response) => response.json(), parse, options);
+}
+
+export function fetchHtml<T>(
+  url: string,
+  parse: (html: string) => T | null,
+  options: Readonly<FetchOptions>,
+) {
+  return fetchUpstream(url, "text/html", (response) => response.text(), parse, options);
+}
+
+async function fetchUpstream<Body, T>(
+  url: string,
+  accept: string,
+  read: (response: Response) => Promise<Body>,
+  parse: (value: Body) => T | null,
+  options: Readonly<FetchOptions>,
 ): Promise<T | null> {
   const fetcher = options.fetcher ?? fetch;
   const report = options.report ?? reportMetric;
@@ -181,7 +199,7 @@ export async function fetchJson<T>(
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const attempts = retryCount + 1;
   const requestInit: CloudflareRequestInit = {
-    headers: { accept: "application/json" },
+    headers: { accept },
     ...(options.cacheTtlSeconds === undefined
       ? {}
       : {
@@ -256,12 +274,12 @@ export async function fetchJson<T>(
       throw new Error(`Upstream request failed with status ${response.status}`);
     }
 
-    let value: unknown;
+    let value: Body;
     try {
-      value = await response.json();
+      value = await read(response);
     } catch (error) {
       report({ ...metric(), error: safeError(error), outcome: "invalid" });
-      throw new Error("Upstream returned unreadable JSON", { cause: error });
+      throw new Error("Upstream returned an unreadable body", { cause: error });
     }
 
     const parsed = parse(value);

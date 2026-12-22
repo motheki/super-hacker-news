@@ -193,6 +193,7 @@ describe("layout", () => {
     expect(output).toContain(
       '<a aria-label="Search Hacker News" class="icon-link search-trigger" href="/search"',
     );
+    expect(output).not.toContain("search-trigger-label");
     expect(output).toContain('<kbd class="search-trigger-kbd" hidden></kbd>');
     expect(output).toContain(
       '<dialog aria-label="Search Hacker News" class="palette" data-min-length="2">',

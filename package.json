@@ -17,6 +17,7 @@
     "test": "vp test"
   },
   "dependencies": {
+    "htmlparser2": "^12.0.0",
     "prismjs": "^1.30.0",
     "sanitize-html": "^2.19.0"
   },

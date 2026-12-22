@@ -6,6 +6,7 @@ import {
   fetchUser,
 } from "~/lib/hacker-news";
 import { RequestBudget } from "~/lib/hacker-news/budget";
+import { fetchPool } from "~/lib/hacker-news/pool";
 import { PostUnavailableError } from "~/lib/hacker-news/post-loader";
 import { resolvePostTarget } from "~/lib/post-target";
 
@@ -45,9 +46,14 @@ function logPostLoad(postId: number, providerDurationMs: number, commentsCount: 
   );
 }
 
-export async function getTopicItems(topic: string, page: number) {
+const ITEMS_PER_PAGE = 30;
+
+export async function getTopicPage(topic: string, page: number, cursor: number | null) {
+  const rank = 1 + ITEMS_PER_PAGE * (page - 1);
   try {
-    return await fetchTopicItems(topic, page);
+    if (topic === "pool") return { rank, ...(await fetchPool(cursor, rank)) };
+    const items = await fetchTopicItems(topic, page);
+    return items === null ? null : { rank, items, nextId: null };
   } catch (error) {
     throw new DataUnavailableError("The feed providers are unavailable", {
       cause: error,

@@ -5,7 +5,7 @@ export const MAX_USER_NAME_LENGTH = 15;
 export const MAX_FEED_PAGE = 10;
 
 const CACHEABLE_ROUTE =
-  /^\/(?:ask|new|show|top)(?:\/\d+)?$|^\/post\/\d+$|^\/user\/[^/]+$|^\/search(?:\/suggest)?$|^\/sitemap\.xml$/u;
+  /^\/(?:ask|new|pool|show|top)(?:\/\d+)?$|^\/post\/\d+$|^\/user\/[^/]+$|^\/search(?:\/suggest)?$|^\/sitemap\.xml$/u;
 const SEARCH_PATHS: readonly string[] = ["/search", "/search/suggest"];
 
 export const isCacheablePath = (path: string) => CACHEABLE_ROUTE.test(path.replace(/\/+$/u, ""));
@@ -16,9 +16,15 @@ export function canonicalRoute(url: URL): string | null {
   const path = url.pathname.replace(/\/+$/u, "");
   // Search state lives in the query, so only the trailing slash is normalized.
   if (SEARCH_PATHS.includes(path)) return path === url.pathname ? null : `${path}${url.search}`;
+  // Pool pagination depends on HN's next story ID. Keep only that cursor.
+  if (path.startsWith("/pool/")) {
+    const next = parsePostId(url.searchParams.get("next") ?? "");
+    const target = next === null ? path : `${path}?next=${next}`;
+    return target === url.pathname + url.search ? null : target;
+  }
   const topicName = path.slice(1);
   const page = parsePage(url.searchParams.get("page") ?? undefined);
-  if (isTopicName(topicName) && page !== null && page > 1) {
+  if (topicName !== "pool" && isTopicName(topicName) && page !== null && page > 1) {
     return `/${topicName}/${page}`;
   }
   return path !== url.pathname || url.search.length > 0 ? path : null;
