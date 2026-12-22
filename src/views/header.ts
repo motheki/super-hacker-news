@@ -40,7 +40,6 @@ export function header(currentPath: string) {
       title: "Search Hacker News",
     })}>
       ${searchIcon(22)}
-      <span class="search-trigger-label">Search Hacker News</span>
       <kbd class="search-trigger-kbd" hidden></kbd>
     </a>
 

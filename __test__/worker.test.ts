@@ -37,6 +37,7 @@ describe("redirects", () => {
       ["/top?utm_source=x", "/top"],
       ["/top?page=3", "/top/3"],
       ["/top/1", "/top"],
+      ["/pool/?x=1", "/pool"],
       ["/search/?q=rust", "/search?q=rust"],
       ["/search/suggest/?q=rust", "/search/suggest?q=rust"],
       ["/post/8863?x=1", "/post/8863"],
@@ -170,6 +171,54 @@ describe("feeds", () => {
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');
     expect(body).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(body).toContain('href="/new/3"');
+  });
+
+  it("renders Pool in feed order and keeps discussions on Super HN", async () => {
+    const row = (id: number, href: string) => `<item>
+      <title><![CDATA[A & B]]></title><link>${href}</link>
+      <description><![CDATA[<p>Private body</p><p>Points: 7</p>
+        <p># Comments: 1</p>]]></description>
+      <pubDate>Tue, 22 Dec 2026 16:57:38 +0000</pubDate>
+      <dc:creator>alice</dc:creator><comments>https://news.ycombinator.com/item?id=${id}</comments>
+    </item>`;
+    const upstream = vi.fn(
+      () =>
+        new Response(`<rss><channel>
+      ${row(303, "https://example.com/")}
+      ${row(101, "https://news.ycombinator.com/item?id=101")}
+      ${row(202, "javascript:alert(1)")}
+    </channel></rss>`),
+    );
+    vi.stubGlobal("fetch", upstream);
+    const response = await get("/pool");
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
+    expect(upstream).toHaveBeenCalledWith("https://hnrss.org/pool", expect.anything());
+    expect(body).toContain(
+      '<a aria-current="page" class="nav-link selected" data-prefetch href="/pool">Pool</a>',
+    );
+    expect(body).toContain('href="https://example.com/"');
+    expect(body).toContain('A &amp; B<span class="faint domain"> (example.com)</span>');
+    expect(body).toContain('class="story-link" data-prefetch href="/post/101"');
+    expect(body).toContain('class="story-author">alice</span>');
+    expect(body).toContain("7 points");
+    expect(body).toContain("1 comment");
+    expect(body).toContain('href="/post/303"');
+    expect(body.indexOf("/post/303")).toBeLessThan(body.indexOf("/post/101"));
+    expect(body).not.toContain("javascript:alert");
+    expect(body).not.toContain("Private body");
+    expect(body).not.toContain('class="more-link');
+    expect((await get("/pool/2")).status).toBe(404);
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it("temporarily redirects to HN when the Pool feed is unreadable", async () => {
+    vi.stubGlobal("fetch", () => new Response("Sorry."));
+    const response = await get("/pool");
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe("https://news.ycombinator.com/pool");
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
   });
 
   it("returns 404 for a page past the end of a feed", async () => {

@@ -5,7 +5,7 @@ export const MAX_USER_NAME_LENGTH = 15;
 export const MAX_FEED_PAGE = 10;
 
 const CACHEABLE_ROUTE =
-  /^\/(?:ask|new|show|top)(?:\/\d+)?$|^\/post\/\d+$|^\/user\/[^/]+$|^\/search(?:\/suggest)?$|^\/sitemap\.xml$/u;
+  /^\/(?:ask|new|pool|show|top)(?:\/\d+)?$|^\/post\/\d+$|^\/user\/[^/]+$|^\/search(?:\/suggest)?$|^\/sitemap\.xml$/u;
 const SEARCH_PATHS: readonly string[] = ["/search", "/search/suggest"];
 
 export const isCacheablePath = (path: string) => CACHEABLE_ROUTE.test(path.replace(/\/+$/u, ""));

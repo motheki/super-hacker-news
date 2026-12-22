@@ -9,6 +9,7 @@ export const TOPICS = [
   { name: "new", value: "newest", title: "New" },
   { name: "ask", value: "ask", title: "Ask" },
   { name: "show", value: "show", title: "Show" },
+  { name: "pool", value: "pool", title: "Pool" },
 ] as const satisfies readonly AvailableTopic[];
 
 export type TopicName = (typeof TOPICS)[number]["name"];

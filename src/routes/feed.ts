@@ -23,7 +23,10 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
   try {
     items = await getTopicItems(topic.value, page);
   } catch (error) {
-    if (error instanceof DataUnavailableError) return unavailable();
+    if (error instanceof DataUnavailableError) {
+      if (topic.name === "pool") return redirect("https://news.ycombinator.com/pool", 302);
+      return unavailable();
+    }
     throw error;
   } finally {
     addServerTiming(headers, "provider", performance.now() - providerStart);
@@ -42,6 +45,7 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
         ${items.map((item, index) => feedItem(item, index + 1 + ITEMS_PER_PAGE * (page - 1)))}
       </div>
       ${
+        topic.name !== "pool" &&
         items.length > 0 &&
         page < MAX_FEED_PAGE &&
         html`<a class="more-link text-link" data-prefetch href="/${topic.name}/${page + 1}">
