@@ -40,6 +40,7 @@ interface FetchOptions {
   readonly retryCount?: number;
   readonly sleep?: Sleep;
   readonly timeoutMs?: number;
+  readonly signal?: AbortSignal;
 }
 
 interface CloudflareRequestInit extends RequestInit {
@@ -224,12 +225,15 @@ async function fetchUpstream<Body, T>(
     let response: Response;
 
     try {
+      options.signal?.throwIfAborted();
       options.budget?.take();
+      const timeout = AbortSignal.timeout(timeoutMs);
       response = await fetcher(url, {
         ...requestInit,
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
       });
     } catch (error) {
+      options.signal?.throwIfAborted();
       const canRetryError = !hitSubrequestLimit(error) && attempt < attempts;
       const outcome = canRetryError ? "retry" : "failure";
       report({
@@ -284,6 +288,7 @@ async function fetchUpstream<Body, T>(
     try {
       value = await read(response);
     } catch (error) {
+      options.signal?.throwIfAborted();
       report({ ...metric(), error: safeError(error), outcome: "invalid" });
       throw new Error("Upstream returned an unreadable body", { cause: error });
     }
@@ -301,6 +306,7 @@ export async function preferPrimary<T>(
   primary: () => Promise<T | null>,
   official: () => Promise<T | null>,
 ): Promise<T | null> {
+  const start = performance.now();
   let reason = "primary-miss";
   let failure: SafeUpstreamError | undefined;
 
@@ -315,6 +321,7 @@ export async function preferPrimary<T>(
   console.warn(
     JSON.stringify({
       event: "hn.fallback",
+      primaryDurationMs: durationSince(start),
       operation,
       reason,
       ...(failure ? { error: failure } : {}),

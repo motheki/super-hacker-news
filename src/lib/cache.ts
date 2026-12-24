@@ -15,7 +15,13 @@ export interface CachePolicy {
 export const EDGE_CACHE_HEADER = "cloudflare-cdn-cache-control";
 export const NO_STORE = "no-store";
 
-export const FEED_CACHE: CachePolicy = { maxAge: 60, swr: 300 };
+/** New moves quickly. Pool already uses a five-minute upstream cache. */
+export function getFeedCache(topic: string): CachePolicy {
+  if (topic === "new") return { maxAge: 60, swr: 300 };
+  if (topic === "pool") return { maxAge: 300, swr: 300 };
+  return { maxAge: 120, swr: 300 };
+}
+
 export const SEARCH_CACHE: CachePolicy = { maxAge: 60, swr: 300 };
 export const USER_CACHE: CachePolicy = { maxAge: 900, swr: 3_600 };
 export const SITEMAP_CACHE: CachePolicy = { maxAge: 3_600, swr: 86_400 };

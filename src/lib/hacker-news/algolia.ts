@@ -99,7 +99,7 @@ export function parseAlgoliaPost(value: unknown): Post | null {
   };
 }
 
-export function getAlgoliaPost(postId: number, budget: RequestBudget) {
+export function getAlgoliaPost(postId: number, budget: RequestBudget, signal?: AbortSignal) {
   return fetchJson(`${ALGOLIA_API}/items/${postId}`, parseAlgoliaPost, {
     cacheTtlSeconds: POST_CACHE_SECONDS,
     budget,
@@ -107,5 +107,6 @@ export function getAlgoliaPost(postId: number, budget: RequestBudget) {
     provider: "algolia",
     retryCount: 0,
     timeoutMs: POST_TIMEOUT_MS,
+    signal,
   });
 }

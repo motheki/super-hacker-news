@@ -3,7 +3,8 @@ import { SITE_URL } from "~/lib/site";
 import { parseAggregatedPost } from "./codec";
 import { PostUnavailableError } from "./post-loader";
 
-const CACHE_NAME = "super-hn-posts-v1";
+const CACHE_NAME = "super-hn-posts-v2";
+const STARTED_AT = "X-Super-HN-Started-At";
 const MAX_AGE_MS = 60 * 60 * 1_000;
 
 export interface PostCache {
@@ -13,6 +14,7 @@ export interface PostCache {
 }
 
 type PostCacheOutcome =
+  | { readonly outcome: "written"; readonly durationMs: number }
   | { readonly outcome: "stale"; readonly ageMs: number }
   | { readonly outcome: "cache-failure"; readonly operation: "open" | "read" | "write" | "delete" };
 
@@ -23,7 +25,7 @@ export type PostCacheMetric = PostCacheOutcome & {
 
 export interface PostCacheDependencies {
   readonly openCache?: (name: string) => Promise<PostCache | undefined>;
-  /** Epoch milliseconds, sampled after a successful load (not before it). */
+  readonly waitUntil?: (work: Promise<void>) => void;
   readonly now?: () => number;
   readonly report?: (metric: PostCacheMetric) => void;
 }
@@ -48,7 +50,9 @@ export async function withPostCache(
   }
 
   const now = dependencies.now ?? Date.now;
+  const startedAt = now();
   const key = new URL(`/__internal/hn-post-cache/${postId}`, SITE_URL).href;
+  const invalidationKey = key + "/deleted";
   const report = (detail: PostCacheOutcome) => {
     // Observability must not change either the provider result or its error.
     try {
@@ -77,8 +81,14 @@ export async function withPostCache(
       try {
         const response = await cache.match(key);
         if (response !== undefined) {
+          // A delete may have raced an in-flight put. Never restore a snapshot
+          // from a request that started before the invalidation.
+          const savedAt = Number(response.headers.get(STARTED_AT));
+          const invalidation = await cache.match(invalidationKey);
+          const deletedAt = Number(invalidation?.headers.get(STARTED_AT) ?? -1);
           const envelope: unknown = await response.json();
           if (
+            savedAt > deletedAt &&
             response.status === 200 &&
             typeof envelope === "object" &&
             envelope !== null &&
@@ -104,41 +114,59 @@ export async function withPostCache(
     throw error;
   }
 
-  const loadedAt = now();
-  const cache = await openCache();
-  if (cache === undefined) return post;
-
   if (post === null) {
-    try {
-      await cache.delete(key);
-    } catch {
-      report({ outcome: "cache-failure", operation: "delete" });
+    const cache = await openCache();
+    if (cache !== undefined) {
+      try {
+        // Invalidate synchronously. Keep the marker separate so an older write
+        // already in progress cannot bring a deleted discussion back.
+        await Promise.all([
+          cache.delete(key),
+          cache.put(
+            invalidationKey,
+            new Response(null, {
+              headers: { [STARTED_AT]: String(now()), "Cache-Control": "public, max-age=3600" },
+            }),
+          ),
+        ]);
+      } catch {
+        report({ outcome: "cache-failure", operation: "delete" });
+      }
     }
     return null;
   }
 
-  try {
-    const normalized = parseAggregatedPost(post);
-    const remainingSeconds = Math.floor((MAX_AGE_MS - (now() - loadedAt)) / 1_000);
-    if (
-      normalized?.id === postId &&
-      Number.isFinite(loadedAt) &&
-      loadedAt >= 0 &&
-      remainingSeconds > 0 &&
-      remainingSeconds <= MAX_AGE_MS / 1_000
-    ) {
+  if (post.id !== postId || post.stale) return post;
+  const loadedAt = now();
+  const save = async () => {
+    const cache = await openCache();
+    if (cache === undefined) return;
+    try {
+      // A slow provider must not replace a newer snapshot. Inspect only the
+      // header here. The validated provider tree is parsed again on recovery.
+      const existing = await cache.match(key);
+      if (existing) {
+        await existing.body?.cancel();
+        if (Number(existing.headers.get(STARTED_AT)) >= startedAt) return;
+      }
+      const remainingSeconds = Math.floor((MAX_AGE_MS - (now() - loadedAt)) / 1_000);
+      if (!(remainingSeconds > 0 && remainingSeconds <= MAX_AGE_MS / 1_000)) return;
       await cache.put(
         key,
-        new Response(JSON.stringify({ loadedAt, post: normalized }), {
+        new Response(JSON.stringify({ loadedAt, post }), {
           headers: {
+            [STARTED_AT]: String(startedAt),
             "Content-Type": "application/json",
             "Cache-Control": `public, max-age=${remainingSeconds}`,
           },
         }),
       );
+      report({ outcome: "written", durationMs: now() - loadedAt });
+    } catch {
+      report({ outcome: "cache-failure", operation: "write" });
     }
-  } catch {
-    report({ outcome: "cache-failure", operation: "write" });
-  }
+  };
+  if (dependencies.waitUntil) dependencies.waitUntil(save());
+  else await save();
   return post;
 }

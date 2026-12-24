@@ -33,11 +33,12 @@ function nowSeconds() {
   return Math.floor(Date.now() / 1_000);
 }
 
-async function getOfficialItem(itemId: number, budget: RequestBudget) {
+async function getOfficialItem(itemId: number, budget: RequestBudget, signal?: AbortSignal) {
   return fetchJson(`${OFFICIAL_API}/item/${itemId}.json`, parseOfficialItem, {
     cacheTtlSeconds: ITEM_CACHE_SECONDS,
     budget,
     operation: "item",
+    signal,
     provider: "official",
   });
 }
@@ -109,8 +110,8 @@ export async function getOfficialPost(
   return toOfficialPost(root, result.items, nowSeconds());
 }
 
-export function getOfficialPostRoot(postId: number, budget: RequestBudget) {
-  return getOfficialItem(postId, budget);
+export function getOfficialPostRoot(postId: number, budget: RequestBudget, signal?: AbortSignal) {
+  return getOfficialItem(postId, budget, signal);
 }
 
 export function getOfficialPostSummary(root: OfficialItem) {
