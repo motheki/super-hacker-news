@@ -168,7 +168,7 @@ describe("feeds", () => {
     expect(body).toContain('<link rel="canonical" href="https://superhn.org/new/2"');
     expect(body).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"');
     expect(body).not.toMatch(/<link[^>]+href="data:/u);
-    expect(body).toContain("/fonts/Geist-Variable.woff2");
+    expect(body.match(/@font-face/gu)).toHaveLength(2);
     expect(body).toContain("/fonts/GeistSerif-Regular.woff2");
     expect(body).toContain("/fonts/GeistMono-Regular.woff2");
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');

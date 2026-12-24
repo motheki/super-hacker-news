@@ -10,7 +10,7 @@ Discussions use native disclosure controls, permalinks and links between replies
 
 ## Typography
 
-[Geist Sans and Geist Serif](https://vercel.com/font) are self-hosted in `public/fonts/`. Headings and controls use Sans. Posts, comments and profile prose use Serif.
+[Geist Serif and Geist Mono](https://vercel.com/font) are self-hosted in `public/fonts/`. Geist Serif is the default for the entire interface, including headings, navigation, controls, posts and comments.
 
 Code and indented quotes use regular Geist Mono. The Worker strips common indentation and emits escaped, selectable text. Long lines of code scroll horizontally. Indented prose wraps.
 

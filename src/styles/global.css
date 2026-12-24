@@ -10,7 +10,7 @@
   --corner-radius: 0.625rem;
   --header-height: 4.5rem;
   color-scheme: light;
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -157,7 +157,9 @@ dl {
   margin-top: 0;
 }
 
-kbd {
+input,
+kbd,
+option {
   font-family: inherit;
 }
 
@@ -817,7 +819,6 @@ svg.icon-stroke {
 .search-empty > p:first-child,
 .comment-content,
 .rich-text {
-  font-family: var(--font-serif);
   font-size: 1.125rem;
   line-height: 1.58;
   overflow-wrap: anywhere;
