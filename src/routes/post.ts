@@ -59,14 +59,13 @@ export async function postRoute(url: URL, postIdParam: string) {
   const body = layout(
     {
       canonical,
-      code: true,
       description: `${post.points} points and ${post.comments_count} comments on Hacker News.`,
       openGraphType: "article",
       path: url.pathname,
       structuredData,
       title: post.title,
     },
-    html`<article class="post-header post-card">
+    html`<article class="post-header">
         <h1 class="post-title">
           ${
             externalUrl === null
@@ -78,7 +77,6 @@ export async function postRoute(url: URL, postIdParam: string) {
         </h1>
 
         ${storyMeta({
-          commentsCount: post.comments_count,
           points: post.points,
           timeAgo: post.time_ago,
           user: post.user,
@@ -86,7 +84,10 @@ export async function postRoute(url: URL, postIdParam: string) {
         ${richText(post.content, "post-body")}
       </article>
 
-      <section aria-label="Comments" id="comments">${comments(post.comments)}</section>`,
+      <section aria-label="Comments" id="comments">
+        <h2>${post.comments_count} ${post.comments_count === 1 ? "comment" : "comments"}</h2>
+        ${comments(post.comments)}
+      </section>`,
   );
 
   return htmlResponse(body, { cache, headers });

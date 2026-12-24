@@ -18,5 +18,5 @@
       "~/*": ["./src/*"]
     }
   },
-  "include": ["src", "__test__", "cloudflare.config.ts", ".cloudflare/types"]
+  "include": ["src", "__test__", "cloudflare.config.ts", ".cloudflare/types", "next-env.d.ts"]
 }

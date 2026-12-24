@@ -10,7 +10,7 @@ interface CommentLinks {
 }
 
 const jump = (id: number, label: string) =>
-  html` | <a class="text-link" href="#comment-${id}">${label}</a>`;
+  html`<a class="text-link" href="#comment-${id}">${label}</a>`;
 
 export function comment(item: Comment, { nextId, parentId, prevId, rootId }: CommentLinks): Markup {
   const commentCount = item.comments_count ?? 0;
@@ -21,15 +21,17 @@ export function comment(item: Comment, { nextId, parentId, prevId, rootId }: Com
         ${
           item.user !== undefined &&
           item.user.length > 0 &&
-          html`<a class="text-link" data-prefetch href="/user/${item.user}">${item.user}</a>`
+          html`<a class="text-link" data-prefetch href="/user/${encodeURIComponent(item.user)}"
+            >${item.user}</a
+          >`
         }
         <a class="text-link" href="#comment-${item.id}">${item.time_ago}</a>
         ${rootId !== item.id && jump(rootId, "root")}
         ${parentId !== undefined && jump(parentId, "parent")}
         ${prevId !== undefined && jump(prevId, "prev")}
-        ${nextId !== undefined && jump(nextId, "next")} |
+        ${nextId !== undefined && jump(nextId, "next")}
         <span class="closed-label">[${commentCount + 1} more]</span>
-        <span class="open-label">[–]</span>
+        <span class="open-label" aria-hidden="true">−</span>
       </summary>
 
       <div class="comment-content">

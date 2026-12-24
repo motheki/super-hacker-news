@@ -1,5 +1,5 @@
-import icon192 from "~/assets/icon-192.png";
-import icon512 from "~/assets/icon-512.png";
+import icon192 from "~/assets/icon-192.png?url";
+import icon512 from "~/assets/icon-512.png?url";
 import { SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
 import { getBestStoryIds } from "~/lib/data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";

@@ -1,4 +1,10 @@
-import { type CachePolicy, EDGE_CACHE_HEADER, NO_STORE, edgeCacheControl } from "~/lib/cache";
+import {
+  type CachePolicy,
+  EDGE_CACHE_HEADER,
+  HTML_CACHE_CONTROL,
+  NO_STORE,
+  edgeCacheControl,
+} from "~/lib/cache";
 import { errorPage, notFoundPage, unavailablePage } from "~/views/message";
 
 const RETRY_AFTER_SECONDS = 60;
@@ -18,8 +24,14 @@ function respond(body: string | null, contentType: string | null, options: Respo
   return new Response(body, { headers, status: options.status ?? 200 });
 }
 
-export const htmlResponse = (body: string, options: ResponseOptions = {}) =>
-  respond(body, "text/html; charset=utf-8", options);
+export function htmlResponse(body: string, options: ResponseOptions = {}) {
+  const response = respond(body, "text/html; charset=utf-8", options);
+  // Set browser caching before vinext supplies its default for route handlers.
+  if (response.ok && !response.headers.has("cache-control")) {
+    response.headers.set("cache-control", HTML_CACHE_CONTROL);
+  }
+  return response;
+}
 
 export const textResponse = (body: string, contentType: string, options: ResponseOptions = {}) =>
   respond(body, contentType, options);

@@ -35,7 +35,7 @@ const ENTITIES: Readonly<Record<string, string>> = {
   "&quot;": '"',
 };
 
-/** Recover source text from sanitized markup; the highlighter re-escapes it. */
+/** Recover source text from sanitized markup. The HTML template escapes it on output. */
 const toPlainText = (html: string) =>
   html
     .replaceAll(TAG_REGEXP, "")

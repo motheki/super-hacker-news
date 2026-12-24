@@ -168,6 +168,9 @@ describe("feeds", () => {
     expect(body).toContain('<link rel="canonical" href="https://superhn.org/new/2"');
     expect(body).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"');
     expect(body).not.toMatch(/<link[^>]+href="data:/u);
+    expect(body).toContain("/fonts/Geist-Variable.woff2");
+    expect(body).toContain("/fonts/GeistSerif-Regular.woff2");
+    expect(body).toContain("/fonts/GeistMonoHighlight.woff2");
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');
     expect(body).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(body).toContain('href="/new/3"');
@@ -201,7 +204,7 @@ describe("feeds", () => {
     expect(body).toContain('href="https://example.com/"');
     expect(body).toContain('A &amp; B<span class="faint domain"> (example.com)</span>');
     expect(body).toContain('class="story-link" data-prefetch href="/post/101"');
-    expect(body).toContain('class="story-author">alice</span>');
+    expect(body).toContain('class="story-author" data-prefetch href="/user/alice">alice</a>');
     expect(body).toContain("7 points");
     expect(body).toContain("1 comment");
     expect(body).toContain('href="/post/303"');
@@ -226,6 +229,32 @@ describe("feeds", () => {
 
     expect((await get("/top/5")).status).toBe(404);
   });
+});
+
+it("routes a discussion to the requested post and serves escaped code without token markup", async () => {
+  const requested = stubUpstream({
+    id: 8863,
+    title: "Example",
+    user: "alice",
+    points: 5,
+    time: 1_700_000_000,
+    time_ago: "3 years ago",
+    comments: [
+      {
+        id: 8864,
+        user: "bob",
+        content: "<pre><code>  if (a &lt; b) return;</code></pre>",
+        comments: [],
+      },
+    ],
+  });
+  const response = await get("/post/8863");
+  const body = await response.text();
+
+  expect(response.status).toBe(200);
+  expect(requested).toEqual(["https://api.hackerwebapp.com/item/8863"]);
+  expect(body).toContain('<article class="comment" id="comment-8864">');
+  expect(body).toContain("<pre><code>if (a &lt; b) return;</code></pre>");
 });
 
 describe("search", () => {

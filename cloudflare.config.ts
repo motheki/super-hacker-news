@@ -1,4 +1,4 @@
-import { defineConfig } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
@@ -7,6 +7,20 @@ export default defineConfig({
     compatibilityDate: "2026-12-07",
     compatibilityFlags: ["global_fetch_strictly_public"],
     entrypoint,
+    assets: {
+      htmlHandling: "none",
+      notFoundHandling: "none",
+      // Serve public files directly so they retain the cache policy from public/_headers.
+      runWorkerFirst: [
+        "/*",
+        "!/_next/static/*",
+        "!/*/_next/static/*",
+        "!/fonts/*",
+        "!/apple-touch-icon.png",
+        "!/*.ico",
+      ],
+    },
+    env: { ASSETS: bindings.assets() },
     workersDev: true,
     cache: {
       enabled: true,

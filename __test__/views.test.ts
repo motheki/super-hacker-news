@@ -35,21 +35,42 @@ describe("richText", () => {
     );
   });
 
-  it("highlights code blocks with Prism and preserves their whitespace", () => {
-    const source = "<pre><code>  fn main() {\n      let mut total = 0;\n  }\n</code></pre>";
+  it("keeps code as plain text with relative indentation and blank lines intact", () => {
+    const source =
+      "<pre><code>  fn main() {\n  \tlet mut total = 0;\n\n      total += 1;\n  }\n</code></pre>";
     const output = render(richText(source));
 
-    expect(output).toContain('<pre class="language-rust"><code class="language-rust">');
-    expect(output).toContain('<span class="token keyword">fn</span>');
-    expect(output).toContain("\n    <span");
+    expect(output).toContain(
+      "<pre><code>fn main() {\n\tlet mut total = 0;\n\n    total += 1;\n}</code></pre>",
+    );
   });
 
-  it("escapes code it cannot identify", () => {
-    const output = render(richText("<pre><code>a &lt;b&gt; c</code></pre>"));
+  it("escapes code exactly once, including attempts to close the block", () => {
+    const code = "&lt;/code&gt;&lt;/pre&gt;&lt;script&gt;alert(1)&lt;/script&gt; &amp; &amp;lt;";
 
-    expect(output).toContain(
-      '<pre class="language-plaintext"><code class="language-plaintext">a &lt;b> c</code></pre>',
+    expect(render(richText(`<pre><code>${code}</code></pre>`))).toContain(
+      `<pre><code>${code}</code></pre>`,
     );
+  });
+
+  it("keeps long commands scrollable and highlighted", () => {
+    for (const command of [
+      "git clone https://github.com/cloudflare/cloudflare-docs",
+      "npm install typescript eslint prettier webpack rollup esbuild",
+    ]) {
+      const block = `<pre><code>${command}</code></pre>`;
+      expect(render(richText(block))).toContain(block);
+    }
+  });
+
+  it("wraps long quotes and preserves column alignment in tables", () => {
+    const quote = "This is a long quotation that should wrap on small screens.";
+    const table = "name          description          last updated";
+    const source = `<pre><code>${quote}</code></pre><pre><code>${table}</code></pre>`;
+    const output = render(richText(source));
+
+    expect(output).toContain(`<pre class="wrap"><code>${quote}</code></pre>`);
+    expect(output).toContain(`<pre><code>${table}</code></pre>`);
   });
 });
 
@@ -106,7 +127,7 @@ describe("feedItem", () => {
     );
     expect(output).toContain("Tabs &lt;vs&gt; spaces");
     expect(output).toContain("<span>1 point</span>");
-    expect(output).toContain("<span>1 comment</span>");
+    expect(output).toContain('<span class="visually-hidden">1 comment</span>');
   });
 
   it("links unsafe or missing URLs to the discussion", () => {

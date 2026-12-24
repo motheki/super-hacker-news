@@ -13,19 +13,24 @@
     "build": "cf build",
     "deploy": "cf deploy",
     "previews": "cf previews deploy",
-    "check": "vp check",
-    "test": "vp test"
+    "check": "bun run types && vp check",
+    "test": "cf build --quiet && vp test",
+    "types": "cf workers types && vinext typegen"
   },
   "dependencies": {
     "htmlparser2": "^12.0.0",
-    "prismjs": "^1.30.0",
-    "sanitize-html": "^2.19.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
+    "sanitize-html": "^2.19.0",
+    "vinext": "^1.4.9"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.1.1",
     "@cloudflare/vitest-plugin": "^1.12.1",
-    "@types/prismjs": "^1.26.6",
     "@types/sanitize-html": "^2.16.2",
+    "@vitejs/plugin-react": "^6.4.0",
+    "@vitejs/plugin-rsc": "^0.5.41",
     "cf": "^1.1.0",
     "typescript": "^7.0.2",
     "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
