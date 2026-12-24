@@ -137,6 +137,16 @@ describe("feedItem", () => {
     expect(output).not.toContain("javascript:");
   });
 
+  it("keeps the discussion button on job posts with zero comments", () => {
+    const job = { ...story, type: "job", points: null, user: null, comments_count: 0 };
+    const output = feedItem(job, 13).value;
+
+    expect(output).toContain('<a class="story-comments" data-prefetch href="/post/42">');
+    expect(output).toContain('<span aria-hidden="true">0</span>');
+    expect(output).toContain('<span class="visually-hidden">0 comments</span>');
+    expect(output).toContain('<p class="meta">1 hour ago</p>');
+  });
+
   it("underlines matched search terms", () => {
     const titleSegments = [
       { match: false, text: "Tabs " },
