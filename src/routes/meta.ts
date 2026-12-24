@@ -45,7 +45,7 @@ const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n
 ).join("\n\n")}\n\nSitemap: ${SITE_URL}/sitemap.xml\nHost: ${SITE_URL}\n`;
 
 const MANIFEST = JSON.stringify({
-  background_color: "#FFFFFF",
+  background_color: "#FFF8E7",
   description: SITE_DESCRIPTION,
   display: "standalone",
   icons: [
@@ -65,7 +65,7 @@ const MANIFEST = JSON.stringify({
   orientation: "portrait",
   short_name: SITE_NAME,
   start_url: "/top",
-  theme_color: "#FFFFFF",
+  theme_color: "#FFF8E7",
 });
 
 export const robotsRoute = () => textResponse(ROBOTS, "text/plain; charset=utf-8", STATIC_OPTIONS);
