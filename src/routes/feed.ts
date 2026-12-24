@@ -49,7 +49,7 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
         items.length > 0 &&
         page < MAX_FEED_PAGE &&
         html`<a class="more-link text-link" data-prefetch href="/${topic.name}/${page + 1}">
-          More…
+          Next page →
         </a>`
       }
     </section>`,

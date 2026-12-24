@@ -4,8 +4,6 @@ import { attrs, html } from "~/lib/template";
 import type { TopicItem } from "~/lib/topic";
 
 interface StoryMeta {
-  readonly commentsCount: number;
-  readonly commentsHref?: string;
   readonly points?: number | null;
   readonly timeAgo: string;
   readonly user?: string | null;
@@ -24,25 +22,32 @@ export const storyTitle = ({ title, titleSegments }: FeedStory) =>
 export const storyDomain = (value: string | undefined) =>
   value !== undefined && value.length > 0 && html`<span class="faint domain"> (${value})</span>`;
 
-export function storyMeta({ commentsCount, commentsHref, points, timeAgo, user }: StoryMeta) {
-  return html`<div class="meta story-meta">
-    <p class="story-stats">
-      ${user != null && user.length > 0 && html`<span class="story-author">${user}</span>`}
-      ${points != null && html`<span>${points} ${points === 1 ? "point" : "points"}</span>`}
-      <span>${timeAgo}</span>
-    </p>
+export function storyMeta({ points, timeAgo, user }: StoryMeta) {
+  return html`<p class="meta story-stats">
     ${
-      commentsHref !== undefined &&
-      html`<a class="story-comments" data-prefetch href="${commentsHref}">
-        <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24">
-          <path
-            d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"
-          ></path>
+      points != null &&
+      html`<span class="score">
+        <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
+          <path d="M6 1.5 11.5 10H.5Z" fill="currentColor"></path>
         </svg>
-        <span>${commentsCount} ${commentsCount === 1 ? "comment" : "comments"}</span>
-      </a>`
+        <span>${points} ${points === 1 ? "point" : "points"}</span>
+      </span>`
     }
-  </div>`;
+    ${user != null && user.length > 0 && html`<a class="story-author" data-prefetch href="/user/${encodeURIComponent(user)}">${user}</a>`}
+    <span>${timeAgo}</span>
+  </p>`;
+}
+
+function discussionLink({ id, comments_count: count }: FeedStory) {
+  return html`<a class="story-comments" data-prefetch href="/post/${id}">
+    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24">
+      <path
+        d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"
+      ></path>
+    </svg>
+    <span aria-hidden="true">${count}</span>
+    <span class="visually-hidden">${count} ${count === 1 ? "comment" : "comments"}</span>
+  </a>`;
 }
 
 export function feedItem(item: FeedStory, index: number) {
@@ -53,19 +58,14 @@ export function feedItem(item: FeedStory, index: number) {
     href: externalUrl ?? `/post/${item.id}`,
     rel: externalUrl === null ? undefined : "noreferrer noopener",
   });
-  return html`<article class="feed-item post-card">
+  return html`<article class="feed-item">
     <span aria-hidden="true" class="feed-index">${index}</span>
     <h2><a${link}>${storyTitle(item)}${storyDomain(item.domain)}</a></h2>
     ${
       item.type === "job"
         ? html`<p class="meta">${item.time_ago}</p>`
-        : storyMeta({
-            commentsCount: item.comments_count,
-            commentsHref: `/post/${item.id}`,
-            points: item.points,
-            timeAgo: item.time_ago,
-            user: item.user,
-          })
+        : html`${storyMeta({ points: item.points, timeAgo: item.time_ago, user: item.user })}
+          ${discussionLink(item)}`
     }
   </article>`;
 }

@@ -1,14 +1,19 @@
-import { EDGE_CACHE_HEADER, NO_STORE, cacheHtml } from "~/lib/cache";
+import app from "vinext/server/app-router-entry";
+import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
-import { redirect, serverError } from "~/routes/respond";
-import { route } from "~/router";
+import { notFound, redirect, serverError } from "~/routes/respond";
 
 const ALLOWED_METHODS = "GET, HEAD";
 
-async function handle(request: Request, url: URL): Promise<Response> {
+async function handle(
+  request: Request,
+  url: URL,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const legacyRedirect = redirectLegacy(url);
   if (legacyRedirect !== null) return legacyRedirect;
   const httpRedirect = redirectHttp(url);
@@ -17,13 +22,23 @@ async function handle(request: Request, url: URL): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { headers: { allow: ALLOWED_METHODS }, status: 405 });
   }
-  if (!isCacheablePath(url.pathname)) return route(url);
+  // Empty interior segments used to miss. vinext would redirect to a different path.
+  if (/\/\/[^/]/u.test(url.pathname)) return notFound();
+  // Malformed escapes are missing pages on Super HN. vinext would return a plain 400.
+  try {
+    decodeURI(url.pathname);
+  } catch {
+    return notFound();
+  }
 
   const canonical = canonicalRoute(url);
   if (canonical !== null) return redirect(canonical, 308);
 
   const start = performance.now();
-  const response = await route(url);
+  const response = await app.fetch(request, env, ctx);
+  if (response.status === 500) return serverError();
+  if (!isCacheablePath(url.pathname)) return response;
+
   const durationMs = Math.round((performance.now() - start) * 10) / 10;
   const cfPlacement = request.headers.get("cf-placement");
   console.info(
@@ -37,7 +52,7 @@ async function handle(request: Request, url: URL): Promise<Response> {
   );
   addServerTiming(response.headers, "render", durationMs);
 
-  return cacheHtml(response);
+  return response;
 }
 
 /** Apply the response policy shared by every route: security headers, and no caching of failures. */
@@ -53,11 +68,11 @@ function finish(response: Response, isHttps: boolean) {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     let response: Response;
     try {
-      response = await handle(request, url);
+      response = await handle(request, url, env, ctx);
     } catch (error) {
       console.error("Unhandled error while rendering", url.pathname, error);
       response = serverError();

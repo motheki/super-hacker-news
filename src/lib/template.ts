@@ -38,7 +38,7 @@ export type Renderable =
 
 type AttributeValue = string | number | boolean | null | undefined;
 
-/** Mark already-safe HTML, such as sanitized or highlighted markup. */
+/** Mark already-safe HTML, such as sanitized markup. */
 export const raw = (value: string) => new Markup(value);
 
 function render(value: Renderable): string {

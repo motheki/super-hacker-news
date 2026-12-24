@@ -30,13 +30,12 @@ export async function userRoute(url: URL, userName: string) {
   const body = layout(
     {
       canonical: `/user/${id}`,
-      code: true,
       description: `Hacker News profile for ${user.id}, with ${user.karma} karma.`,
       openGraphType: "profile",
       path: url.pathname,
       title: user.id,
     },
-    html`<section>
+    html`<section class="profile">
       <h1>${user.id}</h1>
       <dl class="user-facts meta">
         <dt>Created:</dt>

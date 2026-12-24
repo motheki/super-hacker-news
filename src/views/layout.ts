@@ -1,19 +1,17 @@
-import favicon32Dark from "~/assets/favicon-32-dark.png";
-import favicon32 from "~/assets/favicon-32.png";
-import socialImage from "~/assets/super-hn-social.png";
+import favicon32Dark from "~/assets/favicon-32-dark.png?url";
+import favicon32 from "~/assets/favicon-32.png?url";
+import socialImage from "~/assets/super-hn-social.png?url";
 import paletteScript from "~/client/palette.js?url";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, rawTextElement } from "~/lib/template";
+import fontStyles from "~/styles/fonts.css?inline";
 import globalStyles from "~/styles/global.css?inline";
-import prismStyles from "~/styles/prism.css?inline";
 import { header } from "~/views/header";
 import { palette } from "~/views/palette";
 
 export interface PageOptions {
   /** Defaults to `path`. */
   readonly canonical?: string;
-  /** Include the syntax highlighting styles. */
-  readonly code?: boolean;
   readonly description?: string;
   /** Extra markup for the end of the document head. */
   readonly head?: Markup;
@@ -50,7 +48,6 @@ const WEBSITE_DATA = {
 export function layout(options: PageOptions, content: Renderable) {
   const {
     canonical = options.path,
-    code = false,
     description = SITE_DESCRIPTION,
     head,
     noindex = false,
@@ -71,7 +68,7 @@ export function layout(options: PageOptions, content: Renderable) {
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#101113" media="(prefers-color-scheme: dark)" />
         <meta name="description" content="${description}" />
         ${noindex && html`<meta name="robots" content="noindex, follow" />`}
         <meta name="application-name" content="${SITE_NAME}" />
@@ -106,8 +103,7 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
-        ${rawTextElement("style", code ? globalStyles + prismStyles : globalStyles)}
-        ${PALETTE_SCRIPT} ${head}
+        ${rawTextElement("style", fontStyles + globalStyles)} ${PALETTE_SCRIPT} ${head}
       </head>
       <body>
         <a class="skip-link" href="#content">Skip to content</a>

@@ -1,5 +1,5 @@
-import headerIconDark from "~/assets/header-icon-192-dark.png";
-import headerIcon from "~/assets/header-icon-192.png";
+import headerIconDark from "~/assets/header-icon-192-dark.png?url";
+import headerIcon from "~/assets/header-icon-192.png?url";
 import { REPOSITORY_URL } from "~/lib/site";
 import { attrs, html } from "~/lib/template";
 import { TOPICS } from "~/lib/topic";
@@ -13,9 +13,10 @@ export function header(currentPath: string) {
   return html`<header class="site-header">
     <a aria-label="Super HN home" class="brand" data-prefetch href="/top">
       <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="${headerIcon}">
-        <img alt="" height="40" src="${headerIconDark}" width="40">
+        <source media="(prefers-color-scheme: dark)" srcset="${headerIconDark}">
+        <img alt="" height="40" src="${headerIcon}" width="40">
       </picture>
+      <span>Super HN</span>
     </a>
 
     <nav aria-label="Topics" class="topic-nav">
@@ -39,7 +40,8 @@ export function header(currentPath: string) {
       href: "/search",
       title: "Search Hacker News",
     })}>
-      ${searchIcon(22)}
+      ${searchIcon(18)}
+      <span>Search</span>
       <kbd class="search-trigger-kbd" hidden></kbd>
     </a>
 
