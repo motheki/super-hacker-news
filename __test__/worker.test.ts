@@ -170,10 +170,31 @@ describe("feeds", () => {
     expect(body).not.toMatch(/<link[^>]+href="data:/u);
     expect(body).toContain("/fonts/Geist-Variable.woff2");
     expect(body).toContain("/fonts/GeistSerif-Regular.woff2");
-    expect(body).toContain("/fonts/GeistMonoHighlight.woff2");
+    expect(body).toContain("/fonts/GeistMono-Regular.woff2");
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');
     expect(body).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(body).toContain('href="/new/3"');
+  });
+
+  it("caches the top feed for two minutes and falls back without retrying HackerWeb", async () => {
+    const upstream = vi
+      .fn()
+      .mockImplementationOnce(() => new Response(null, { status: 503 }))
+      .mockImplementationOnce(() => Response.json([101]))
+      .mockImplementationOnce(() =>
+        Response.json({ id: 101, type: "story", by: "alice", time: story.time, title: "Fallback" }),
+      );
+    vi.stubGlobal("fetch", upstream);
+    const response = await get("/top");
+    expect(response.status).toBe(200);
+    expect(await response.text()).toContain("Fallback");
+    expect(response.headers.get(EDGE_CACHE)).toBe(
+      "public, max-age=120, stale-while-revalidate=300",
+    );
+    expect(upstream).toHaveBeenCalledTimes(3);
+    expect(upstream.mock.calls[1]?.[0]).toBe(
+      "https://hacker-news.firebaseio.com/v0/topstories.json",
+    );
   });
 
   it("renders Pool in feed order and keeps discussions on Super HN", async () => {
@@ -196,7 +217,9 @@ describe("feeds", () => {
     const response = await get("/pool");
     const body = await response.text();
     expect(response.status).toBe(200);
-    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
+    expect(response.headers.get(EDGE_CACHE)).toBe(
+      "public, max-age=300, stale-while-revalidate=300",
+    );
     expect(upstream).toHaveBeenCalledWith("https://hnrss.org/pool", expect.anything());
     expect(body).toContain(
       '<a aria-current="page" class="nav-link selected" data-prefetch href="/pool">Pool</a>',
@@ -253,6 +276,8 @@ it("routes a discussion to the requested post and serves escaped code without to
 
   expect(response.status).toBe(200);
   expect(requested).toEqual(["https://api.hackerwebapp.com/item/8863"]);
+  expect(body).toMatch(/discussion[.\w-]+\.js/u);
+  expect(body).toContain("content-visibility:auto");
   expect(body).toContain('<article class="comment" id="comment-8864">');
   expect(body).toContain("<pre><code>if (a &lt; b) return;</code></pre>");
 });

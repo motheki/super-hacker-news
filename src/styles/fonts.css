@@ -1,4 +1,4 @@
-/* Geist Sans and Serif from geist@1.10.0. Licenses are in /fonts/. */
+/* Geist Sans, Serif and Mono from geist@1.10.0. Licenses are in /fonts/. */
 @font-face {
   font-family: "Geist Sans";
   src: url("/fonts/Geist-Variable.woff2") format("woff2");
@@ -13,10 +13,9 @@
   font-display: swap;
 }
 
-/* Standard COLRv0 build from https://geist-mono-highlight.vercel.app/ */
 @font-face {
-  font-family: "Geist Mono Highlight";
-  src: url("/fonts/GeistMonoHighlight.woff2") format("woff2");
+  font-family: "Geist Mono";
+  src: url("/fonts/GeistMono-Regular.woff2") format("woff2");
   font-weight: 400;
   font-display: swap;
 }
@@ -24,5 +23,5 @@
 :root {
   --font-sans: "Geist Sans", ui-sans-serif, system-ui, sans-serif;
   --font-serif: "Geist Serif", Georgia, "Times New Roman", serif;
-  --font-code: "Geist Mono Highlight", ui-monospace, Menlo, Consolas, monospace;
+  --font-code: "Geist Mono", ui-monospace, Menlo, Consolas, monospace;
 }

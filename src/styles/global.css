@@ -181,7 +181,7 @@ h2 {
 code,
 pre,
 samp {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-family: var(--font-code);
 }
 
 .site-shell {
@@ -858,25 +858,7 @@ svg.icon-stroke {
   tab-size: 4;
 }
 
-pre code {
-  font-family: var(--font-code);
-  font-kerning: none;
-  font-variation-settings:
-    "THME" 1,
-    "DPTH" 100;
-  font-palette: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  pre code {
-    font-palette: dark;
-  }
-}
-
 pre.wrap code {
-  font-variation-settings:
-    "THME" 0,
-    "DPTH" 0;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
@@ -889,7 +871,10 @@ pre.wrap code {
   padding-bottom: 1rem;
 }
 
+/* Defer whole threads, keeping their measured heights when they leave the viewport. */
 #comments > .comment {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 450px;
   border-top: 1px solid var(--line);
   padding-block: 1.125rem;
 }

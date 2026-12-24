@@ -1,3 +1,4 @@
+import { waitUntil } from "cloudflare:workers";
 import { aggregatedProvider } from "./aggregated";
 import { getAlgoliaPost } from "./algolia";
 import { RequestBudget } from "./budget";
@@ -19,29 +20,50 @@ function reportPostSelection(metric: PostSelectionMetric) {
 }
 
 export async function fetchTopicItems(topic: string, page: number, budget = new RequestBudget()) {
-  if (topic === "pool") return page === 1 ? fetchPool(budget) : null;
-  return preferPrimary(
-    "feed",
-    () => aggregatedProvider.getTopics(topic, page, budget),
-    () => officialProvider.getTopics(topic, page, budget),
-  );
+  const start = performance.now();
+  let provider = topic === "pool" ? "hnrss" : "hackerwebapp";
+  try {
+    if (topic === "pool") return page === 1 ? await fetchPool(budget) : null;
+    return await preferPrimary(
+      "feed",
+      () => aggregatedProvider.getTopics(topic, page, budget),
+      () => {
+        provider = "official";
+        return officialProvider.getTopics(topic, page, budget);
+      },
+    );
+  } finally {
+    console.info(
+      JSON.stringify({
+        event: "hn.feed_load",
+        topic,
+        page,
+        provider,
+        durationMs: performance.now() - start,
+        ...budget.snapshot(),
+      }),
+    );
+  }
 }
 
 export async function fetchPost(postId: number, budget = new RequestBudget()) {
-  return withPostCache(postId, () =>
-    loadPost(postId, {
-      canLoadOfficial: (root) => {
-        const descendants = root.descendants;
-        return descendants === undefined || budget.canTake(descendants, 1);
-      },
-      getAggregated: () => aggregatedProvider.getPost(postId, budget),
-      getBudget: () => budget.snapshot(),
-      getOfficialPost: (root) => getOfficialPost(root, budget),
-      getOfficialRoot: () => getOfficialPostRoot(postId, budget),
-      getOfficialSummary: getOfficialPostSummary,
-      getSecondary: () => getAlgoliaPost(postId, budget),
-      report: reportPostSelection,
-    }),
+  return withPostCache(
+    postId,
+    () =>
+      loadPost(postId, {
+        canLoadOfficial: (root) => {
+          const descendants = root.descendants;
+          return descendants === undefined || budget.canTake(descendants, 1);
+        },
+        getAggregated: (signal) => aggregatedProvider.getPost(postId, budget, signal),
+        getBudget: () => budget.snapshot(),
+        getOfficialPost: (root) => getOfficialPost(root, budget),
+        getOfficialRoot: (signal) => getOfficialPostRoot(postId, budget, signal),
+        getOfficialSummary: getOfficialPostSummary,
+        getSecondary: (signal) => getAlgoliaPost(postId, budget, signal),
+        report: reportPostSelection,
+      }),
+    { waitUntil },
   );
 }
 

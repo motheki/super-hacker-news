@@ -53,7 +53,7 @@ describe("richText", () => {
     );
   });
 
-  it("keeps long commands scrollable and highlighted", () => {
+  it("keeps long commands scrollable", () => {
     for (const command of [
       "git clone https://github.com/cloudflare/cloudflare-docs",
       "npm install typescript eslint prettier webpack rollup esbuild",

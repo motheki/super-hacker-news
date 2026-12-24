@@ -1,4 +1,4 @@
-import { FEED_CACHE } from "~/lib/cache";
+import { getFeedCache } from "~/lib/cache";
 import { DataUnavailableError, getTopicItems } from "~/lib/data";
 import { MAX_FEED_PAGE, parsePage } from "~/lib/route";
 import { html } from "~/lib/template";
@@ -55,5 +55,5 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
     </section>`,
   );
 
-  return htmlResponse(body, { cache: FEED_CACHE, headers });
+  return htmlResponse(body, { cache: getFeedCache(topic.name), headers });
 }

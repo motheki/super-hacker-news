@@ -15,11 +15,14 @@ function getTopics(topic: string, page: number, budget: RequestBudget) {
     cacheTtlSeconds: FEED_CACHE_SECONDS,
     budget,
     operation: "feed",
+    // Switch to the official feed instead of waiting through a second slow attempt.
+    timeoutMs: 2_000,
+    retryCount: 0,
     provider: "hackerwebapp",
   });
 }
 
-function getPost(postId: number, budget: RequestBudget) {
+function getPost(postId: number, budget: RequestBudget, signal?: AbortSignal) {
   return fetchJson(`${HACKER_WEB_APP}/item/${postId}`, parseAggregatedPost, {
     cacheTtlSeconds: POST_CACHE_SECONDS,
     budget,
@@ -27,6 +30,7 @@ function getPost(postId: number, budget: RequestBudget) {
     provider: "hackerwebapp",
     retryCount: 0,
     timeoutMs: POST_TIMEOUT_MS,
+    signal,
   });
 }
 

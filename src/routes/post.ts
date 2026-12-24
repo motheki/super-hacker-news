@@ -1,15 +1,18 @@
+import discussionScript from "~/client/discussion.js?url";
 import { NO_STORE, getPostCache } from "~/lib/cache";
 import { DataUnavailableError, getPostTarget } from "~/lib/data";
 import { isSafeExternalUrl } from "~/lib/link";
 import { parsePostId } from "~/lib/route";
 import { SITE_URL } from "~/lib/site";
-import { html } from "~/lib/template";
+import { html, rawTextElement } from "~/lib/template";
 import { addServerTiming } from "~/lib/timing";
 import { htmlResponse, notFound, redirect, unavailable } from "~/routes/respond";
 import { comments } from "~/views/comment";
 import { layout } from "~/views/layout";
 import { richText } from "~/views/rich-text";
 import { storyDomain, storyMeta } from "~/views/story";
+
+const DISCUSSION_SCRIPT = rawTextElement("script", "", { src: discussionScript, type: "module" });
 
 /** `/post/:postId`. Comment ids redirect to their story, anchored at the comment. */
 export async function postRoute(url: URL, postIdParam: string) {
@@ -60,6 +63,7 @@ export async function postRoute(url: URL, postIdParam: string) {
     {
       canonical,
       description: `${post.points} points and ${post.comments_count} comments on Hacker News.`,
+      head: DISCUSSION_SCRIPT,
       openGraphType: "article",
       path: url.pathname,
       structuredData,

@@ -1,6 +1,9 @@
+import { isRootItemType } from "~/lib/item";
 import type { Post } from "~/lib/post";
 import type { BudgetSnapshot } from "./budget";
 import type { OfficialItem } from "./codec";
+
+const FALLBACK_DELAY_MS = 900;
 
 type PostProvider = "algolia" | "hackerwebapp" | "none" | "official";
 type SelectionReason =
@@ -14,6 +17,7 @@ type SelectionReason =
   | "empty-unverified";
 
 export interface PostSelectionMetric {
+  readonly hedged: boolean;
   readonly aggregatedCount: number | null;
   readonly secondaryCount: number | null;
   readonly durationMs: number;
@@ -27,11 +31,11 @@ export interface PostSelectionMetric {
 
 interface PostLoaders {
   readonly canLoadOfficial?: (root: OfficialItem) => boolean;
-  readonly getAggregated: () => Promise<Post | null>;
+  readonly getAggregated: (signal: AbortSignal) => Promise<Post | null>;
   readonly getOfficialPost: (root: OfficialItem) => Promise<Post | null>;
-  readonly getOfficialRoot: () => Promise<OfficialItem | null>;
+  readonly getOfficialRoot: (signal: AbortSignal) => Promise<OfficialItem | null>;
   readonly getOfficialSummary?: (root: OfficialItem) => Post | null;
-  readonly getSecondary: () => Promise<Post | null>;
+  readonly getSecondary: (signal: AbortSignal) => Promise<Post | null>;
   readonly getBudget?: () => BudgetSnapshot;
   readonly report: (metric: PostSelectionMetric) => void;
 }
@@ -60,12 +64,22 @@ async function settle<T>(load: () => Promise<T>) {
 }
 
 export async function loadPost(postId: number, loaders: Readonly<PostLoaders>) {
+  const controller = new AbortController();
+  try {
+    return await selectPost(postId, loaders, controller.signal);
+  } finally {
+    controller.abort();
+  }
+}
+
+async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal: AbortSignal) {
   const start = performance.now();
   let aggregatedCount: number | null = null;
   let officialCount: number | null = null;
   let secondaryCount: number | null = null;
   const report = (reason: SelectionReason, selectedProvider: PostProvider) => {
     loaders.report({
+      hedged,
       aggregatedCount,
       secondaryCount,
       durationMs: durationSince(start),
@@ -77,45 +91,107 @@ export async function loadPost(postId: number, loaders: Readonly<PostLoaders>) {
     });
   };
 
-  // Preserve the single-request fast path for populated bulk trees. An empty
-  // tree can be a partial upstream response, even when its HTTP status is 200.
-  const aggregatedResult = await settle(loaders.getAggregated);
-  const aggregated = aggregatedResult.status === "fulfilled" ? aggregatedResult.value : null;
-  aggregatedCount = aggregated?.comments_count ?? null;
-
-  if (aggregated !== null && aggregated.comments.length > 0) {
+  // Keep the one-request path for fast discussions. Once the timer fires, overlap
+  // both fallback requests with the primary and reuse them if the primary fails.
+  const primary = settle(async () => {
+    const post = await loaders.getAggregated(signal);
+    // Resolve comment redirects via the official parent chain on a mismatch.
+    return post?.id === postId ? post : null;
+  });
+  let timer: ReturnType<typeof setTimeout>;
+  const delay = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), FALLBACK_DELAY_MS);
+  });
+  const first = await Promise.race([primary, delay]).finally(() => clearTimeout(timer));
+  const hedged = first === null;
+  const initial = first?.status === "fulfilled" ? first.value : null;
+  if (initial !== null && initial.comments.length > 0) {
+    aggregatedCount = initial.comments_count;
     report("primary", "hackerwebapp");
-    return aggregated;
+    return initial;
   }
 
-  // On a miss, start both fallbacks. For an empty primary, first check whether
-  // the story really has no comments, avoiding an unnecessary secondary read.
-  const secondaryResultPromise = aggregated === null ? settle(loaders.getSecondary) : null;
-  const rootResult = await settle(loaders.getOfficialRoot);
-  const root = rootResult.status === "fulfilled" ? rootResult.value : null;
-  officialCount = root?.descendants ?? null;
-  const officialSummary = root === null ? null : loaders.getOfficialSummary?.(root);
+  const loadSecondary = () => settle(() => loaders.getSecondary(signal));
+  // A fast empty primary only needs verification from the official API.
+  const secondaryRequest = initial === null ? loadSecondary() : null;
+  const officialRequest = settle(() => loaders.getOfficialRoot(signal));
+  const backups = async () => {
+    const rootResult = await officialRequest;
+    const root = rootResult.status === "fulfilled" ? rootResult.value : null;
+    officialCount = root?.descendants ?? null;
+    if (
+      root !== null &&
+      (root.id !== postId ||
+        root.deleted ||
+        root.dead ||
+        !isRootItemType(root.type) ||
+        loaders.getOfficialSummary?.(root) === null)
+    ) {
+      return { kind: "missing" } as const;
+    }
 
-  if (root !== null && loaders.getOfficialSummary !== undefined && officialSummary === null) {
-    void secondaryResultPromise;
+    const verifiedEmpty =
+      root !== null && (root.descendants ?? 0) === 0 && (root.kids?.length ?? 0) === 0;
+    // Even when verification started speculatively, a confirmed empty story
+    // need not wait for the other bulk provider to finish.
+    if (verifiedEmpty) {
+      const ready = secondaryRequest
+        ? await Promise.race([primary, secondaryRequest.then(() => null)])
+        : await primary;
+      if (ready?.status === "fulfilled" && ready.value?.comments.length === 0) {
+        return { kind: "empty", post: ready.value } as const;
+      }
+    }
+
+    const secondaryResult = await (secondaryRequest ?? loadSecondary());
+    const secondary = secondaryResult.status === "fulfilled" ? secondaryResult.value : null;
+    secondaryCount = secondary?.comments_count ?? null;
+    if (secondary?.id === postId && (secondary.comments.length > 0 || verifiedEmpty)) {
+      return { kind: "secondary", post: secondary } as const;
+    }
+    return {
+      kind: "incomplete",
+      root,
+      rootResult,
+      secondaryResult,
+      secondary,
+      verifiedEmpty,
+    } as const;
+  };
+
+  const fallback = backups();
+  if (hedged) {
+    const winner = await Promise.race([primary, fallback]);
+    if ("status" in winner && winner.status === "fulfilled" && winner.value?.comments.length) {
+      aggregatedCount = winner.value.comments_count;
+      report("primary", "hackerwebapp");
+      return winner.value;
+    }
+  }
+
+  const result = await fallback;
+  if (result.kind === "missing") {
     report("all-unavailable", "none");
     return null;
   }
-
-  const verifiedEmpty =
-    root !== null && (root.descendants ?? 0) === 0 && (root.kids?.length ?? 0) === 0;
-  if (aggregated !== null && verifiedEmpty) {
+  if (result.kind === "empty") {
+    aggregatedCount = result.post.comments_count;
     report("verified-empty", "hackerwebapp");
-    return aggregated;
+    return result.post;
+  }
+  if (result.kind === "secondary") {
+    report(result.post.comments.length > 0 ? "secondary" : "verified-empty", "algolia");
+    return result.post;
   }
 
-  const secondaryResult = await (secondaryResultPromise ?? settle(loaders.getSecondary));
-  const secondary = secondaryResult.status === "fulfilled" ? secondaryResult.value : null;
-  secondaryCount = secondary?.comments_count ?? null;
-
-  if (secondary !== null && (secondary.comments.length > 0 || verifiedEmpty)) {
-    report(secondary.comments.length > 0 ? "secondary" : "verified-empty", "algolia");
-    return secondary;
+  // An invalid or empty backup must never beat a usable primary.
+  const { root, rootResult, secondaryResult, secondary, verifiedEmpty } = result;
+  const aggregatedResult = await primary;
+  const aggregated = aggregatedResult.status === "fulfilled" ? aggregatedResult.value : null;
+  aggregatedCount = aggregated?.comments_count ?? null;
+  if (aggregated !== null && (aggregated.comments.length > 0 || verifiedEmpty)) {
+    report(aggregated.comments.length > 0 ? "primary" : "verified-empty", "hackerwebapp");
+    return aggregated;
   }
 
   // Neither bulk provider may turn an unverified empty tree into a cacheable
