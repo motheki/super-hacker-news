@@ -1,9 +1,9 @@
-import { env, waitUntil } from "cloudflare:workers";
+import { waitUntil } from "cloudflare:workers";
 import { aggregatedProvider } from "./aggregated";
 import { getAlgoliaPost } from "./algolia";
 import { RequestBudget } from "./budget";
 import { preferPrimary } from "./client";
-import { fetchFrontPage, readFrontPage } from "./front-page";
+import { fetchFrontPage } from "./front-page";
 import {
   getOfficialBestStoryIds,
   getOfficialItemReference,
@@ -38,11 +38,6 @@ export async function fetchTopicItems(topic: string, page: number, budget = new 
         },
       );
     if (topic !== "news" || page !== 1) return await loadFeed();
-    const snapshot = await readFrontPage(env.FRONT_PAGE);
-    if (snapshot) {
-      provider = "kv";
-      return snapshot;
-    }
     provider = "hn";
     return await preferPrimary("front-page", () => fetchFrontPage(budget), loadFeed);
   } finally {

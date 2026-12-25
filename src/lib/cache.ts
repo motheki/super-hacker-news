@@ -17,7 +17,7 @@ export const NO_STORE = "no-store";
 
 /** New moves quickly. Pool already uses a five-minute upstream cache. */
 export function getFeedCache(topic: string, page: number): CachePolicy {
-  if (topic === "top" && page === 1) return { maxAge: 15, swr: 15 };
+  if (topic === "top" && page === 1) return { maxAge: 60, swr: 45 };
   if (topic === "new") return { maxAge: 60, swr: 300 };
   if (topic === "pool") return { maxAge: 300, swr: 300 };
   return { maxAge: 120, swr: 300 };

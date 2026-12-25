@@ -2,14 +2,11 @@ import { DomUtils, parseDocument } from "htmlparser2";
 import { isSafeExternalUrl } from "~/lib/link";
 import { parsePostId } from "~/lib/route";
 import type { TopicItem } from "~/lib/topic";
-import { RequestBudget } from "./budget";
-import { parseAggregatedTopics } from "./codec";
+import type { RequestBudget } from "./budget";
 import { fetchHtml } from "./client";
 import { getDomain } from "./format";
 
 const PAGE_SIZE = 30;
-const KEY = "top-v1";
-const MAX_AGE_MS = 75_000;
 
 const hasClass = (name: string) => (node: { attribs: Record<string, string> }) =>
   node.attribs.class === name || (node.attribs.class?.split(/\s+/u).includes(name) ?? false);
@@ -70,40 +67,12 @@ function parseFrontPage(html: string): TopicItem[] | null {
   return items;
 }
 
-export function fetchFrontPage(budget: RequestBudget, timeoutMs = 800) {
+export function fetchFrontPage(budget: RequestBudget) {
   return fetchHtml("https://news.ycombinator.com/", parseFrontPage, {
     budget,
     operation: "feed",
     provider: "hn",
     retryCount: 0,
-    timeoutMs,
+    timeoutMs: 800,
   });
-}
-
-// One scheduled import serves every region. Never replace good data on a failed refresh.
-export async function refreshFrontPage(cache: KVNamespace) {
-  const fetchedAt = Date.now();
-  const items = await fetchFrontPage(new RequestBudget(), 5_000);
-  if (!items) throw new Error("Unreadable Hacker News front page");
-  await cache.put(KEY, JSON.stringify({ fetchedAt, items }), { expirationTtl: 90 });
-}
-
-export async function readFrontPage(cache: KVNamespace | undefined) {
-  // Branch previews have no scheduled import or production KV binding.
-  if (!cache) return null;
-  try {
-    const snapshot = await Promise.race([
-      cache.get<{ fetchedAt: number; items: unknown }>(KEY, { type: "json", cacheTtl: 30 }),
-      scheduler.wait(200).then(() => null),
-    ]);
-    if (!snapshot) return null;
-    // A region can still have the previous version when the next import finishes.
-    const age = Date.now() - snapshot.fetchedAt;
-    if (!(age >= 0 && age < MAX_AGE_MS)) return null;
-    const items = parseAggregatedTopics(snapshot.items);
-    return items?.length === PAGE_SIZE ? items : null;
-  } catch {
-    console.warn(JSON.stringify({ event: "hn.front_page_cache_error" }));
-    return null;
-  }
 }

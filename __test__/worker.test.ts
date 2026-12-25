@@ -1,7 +1,5 @@
 import { SELF } from "cloudflare:test";
-import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { refreshFrontPage } from "~/lib/hacker-news/front-page";
 
 const ORIGIN = "https://superhn.org";
 const EDGE_CACHE = "cloudflare-cdn-cache-control";
@@ -196,7 +194,7 @@ describe("feeds", () => {
     const body = await response.text();
     expect(upstream).toHaveBeenCalledTimes(1);
     expect(upstream).toHaveBeenCalledWith("https://news.ycombinator.com/", expect.anything());
-    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=15, stale-while-revalidate=15");
+    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=45");
     const rows = body.split('<article class="feed-item">').slice(1);
     expect(rows).toHaveLength(30);
     expect(rows[0]).toContain('href="https://example.com/news"');
@@ -209,24 +207,6 @@ describe("feeds", () => {
     expect(rows[1]).toContain("0 comments");
     expect(rows[2]).not.toContain("points");
     expect(rows[2]).toContain('href="/post/498"');
-  });
-
-  it("serves scheduled imports without upstream calls and replaces expired data on demand", async () => {
-    const upstream = vi.fn(() => new Response(frontPage.join("")));
-    vi.stubGlobal("fetch", upstream);
-    await refreshFrontPage(env.FRONT_PAGE);
-    upstream.mockClear();
-    expect(await (await get("/top")).text()).toContain("Story &amp; 500");
-    expect(upstream).not.toHaveBeenCalled();
-    vi.setSystemTime(Date.now() + 76_000);
-    upstream.mockImplementation(() => new Response(frontPage.join("").replace("Story", "Fresh")));
-    try {
-      expect(await (await get("/top")).text()).toContain("Fresh &amp; 500");
-    } finally {
-      vi.useRealTimers();
-      await env.FRONT_PAGE.delete("top-v1");
-    }
-    expect(upstream).toHaveBeenCalledTimes(1);
   });
 
   it("discards a truncated front page and falls back to HackerWeb", async () => {
