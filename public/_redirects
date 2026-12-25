@@ -1,0 +1,4 @@
+/post/:id/ /post/:id 308
+/user/:name/ /user/:name 308
+/post/:id /reader.html 200
+/user/:name /reader.html 200

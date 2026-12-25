@@ -1,16 +1,13 @@
+import { postContent } from "~/views/post";
 import discussionScript from "~/client/discussion.js?url";
 import { NO_STORE, getPostCache } from "~/lib/cache";
 import { DataUnavailableError, getPostTarget } from "~/lib/data";
-import { isSafeExternalUrl } from "~/lib/link";
 import { parsePostId } from "~/lib/route";
 import { SITE_URL } from "~/lib/site";
-import { html, rawTextElement } from "~/lib/template";
+import { rawTextElement } from "~/lib/template";
 import { addServerTiming } from "~/lib/timing";
 import { htmlResponse, notFound, redirect, unavailable } from "~/routes/respond";
-import { comments } from "~/views/comment";
 import { layout } from "~/views/layout";
-import { richText } from "~/views/rich-text";
-import { storyDomain, storyMeta } from "~/views/story";
 
 const DISCUSSION_SCRIPT = rawTextElement("script", "", { src: discussionScript, type: "module" });
 
@@ -39,9 +36,7 @@ export async function postRoute(url: URL, postIdParam: string) {
   const cache =
     post.stale === true ? undefined : getPostCache(post.time, Math.floor(Date.now() / 1_000));
 
-  const externalUrl = isSafeExternalUrl(post.url) ? post.url : null;
   const canonical = `/post/${post.id}`;
-  const heading = html`${post.title}${storyDomain(post.domain)}`;
   const structuredData = {
     "@context": "https://schema.org",
     "@type": "DiscussionForumPosting",
@@ -69,29 +64,7 @@ export async function postRoute(url: URL, postIdParam: string) {
       structuredData,
       title: post.title,
     },
-    html`<article class="post-header">
-        <h1 class="post-title">
-          ${
-            externalUrl === null
-              ? heading
-              : html`<a class="story-link" href="${externalUrl}" rel="noreferrer noopener">
-                  ${heading}
-                </a>`
-          }
-        </h1>
-
-        ${storyMeta({
-          points: post.points,
-          timeAgo: post.time_ago,
-          user: post.user,
-        })}
-        ${richText(post.content, "post-body")}
-      </article>
-
-      <section aria-label="Comments" id="comments">
-        <h2>${post.comments_count} ${post.comments_count === 1 ? "comment" : "comments"}</h2>
-        ${comments(post.comments)}
-      </section>`,
+    postContent(post),
   );
 
   return htmlResponse(body, { cache, headers });
