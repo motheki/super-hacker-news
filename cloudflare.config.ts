@@ -1,7 +1,7 @@
-import { bindings, defineConfig, triggers } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
-export default defineConfig(({ isPreview }) => ({
+export default defineConfig({
   worker: {
     name: "super-hn",
     compatibilityDate: "2026-12-07",
@@ -20,8 +20,7 @@ export default defineConfig(({ isPreview }) => ({
         "!/*.ico",
       ],
     },
-    env: { ASSETS: bindings.assets(), FRONT_PAGE: bindings.kv() },
-    triggers: isPreview ? undefined : [triggers.scheduled({ schedule: "* * * * *" })],
+    env: { ASSETS: bindings.assets() },
     workersDev: true,
     cache: {
       enabled: true,
@@ -36,4 +35,4 @@ export default defineConfig(({ isPreview }) => ({
     },
     domains: ["superhn.org"],
   },
-}));
+});
