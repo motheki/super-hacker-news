@@ -1,7 +1,7 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
-export default defineConfig(({ mode }) => ({
+export default defineConfig({
   worker: {
     name: "super-hn",
     compatibilityDate: "2026-12-07",
@@ -13,9 +13,6 @@ export default defineConfig(({ mode }) => ({
       // Serve public files directly so they retain the cache policy from public/_headers.
       runWorkerFirst: [
         "/*",
-        // The generated document exists only in built applications.
-        ...(mode === "development" ? [] : ["!/post/*", "!/user/*"]),
-        "!/reader-assets.json",
         "!/_next/static/*",
         "!/*/_next/static/*",
         "!/fonts/*",
@@ -25,10 +22,8 @@ export default defineConfig(({ mode }) => ({
     },
     env: { ASSETS: bindings.assets() },
     workersDev: true,
-    // Worker-wide caching also bills requests served entirely by static assets.
-    cache: { enabled: false },
-    exports: {
-      Renderer: exports.worker({ cache: { enabled: true } }),
+    cache: {
+      enabled: true,
     },
     observability: {
       enabled: true,
@@ -40,4 +35,4 @@ export default defineConfig(({ mode }) => ({
     },
     domains: ["superhn.org"],
   },
-}));
+});

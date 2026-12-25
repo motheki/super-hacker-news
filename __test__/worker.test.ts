@@ -41,7 +41,7 @@ describe("redirects", () => {
       ["/search/?q=rust", "/search?q=rust"],
       ["/search/suggest/?q=rust", "/search/suggest?q=rust"],
       ["/post/8863?x=1", "/post/8863"],
-      ["/render/post/8863/?x=1", "/render/post/8863"],
+      ["/user/pg/?x=1", "/user/pg"],
     ] as const) {
       const response = await get(path);
 
@@ -323,31 +323,52 @@ it("routes a discussion to the requested post and serves escaped code without to
       },
     ],
   });
-  const response = await get("/render/post/8863");
+  const response = await get("/post/8863");
   const body = await response.text();
 
   expect(response.status).toBe(200);
   expect(requested).toEqual(["https://api.hackerwebapp.com/item/8863"]);
+  expect(response.headers.get(EDGE_CACHE)).toBe(
+    "public, max-age=3600, stale-while-revalidate=86400",
+  );
+  expect(body).toContain("<title>Example | Super HN</title>");
+  expect(body).toContain('<link rel="canonical" href="https://superhn.org/post/8863"');
+  expect(body).toContain('"@type":"DiscussionForumPosting"');
   expect(body).toMatch(/discussion[.\w-]+\.js/u);
   expect(body).toContain("content-visibility:auto");
   expect(body).toContain('<article class="comment" id="comment-8864">');
   expect(body).toContain("<pre><code>if (a &lt; b) return;</code></pre>");
 });
 
-it("only redirects a scriptless reader to a same-site profile or discussion", async () => {
-  const response = await get("/render", { headers: { referer: ORIGIN + "/user/pg" } });
-  expect(response.status).toBe(302);
-  expect(response.headers.get("location")).toBe("/render/user/pg");
-  expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
-  const legacy = "https://super-hn.trevor-opiyo.workers.dev";
-  const fromLegacy = await SELF.fetch(legacy + "/render", {
-    headers: { referer: legacy + "/user/pg" },
-    redirect: "manual",
+it("serves the profile and its metadata in the initial HTML", async () => {
+  const requested = stubUpstream({
+    id: "pg",
+    created: "10 years ago",
+    created_time: 1_400_000_000,
+    karma: 1234,
+    about: "Profile text",
   });
-  expect(fromLegacy.headers.get("location")).toBe(ORIGIN + "/render/user/pg");
-  expect(
-    (await get("/render", { headers: { referer: "https://example.org/user/pg" } })).status,
-  ).toBe(404);
+  const response = await get("/user/pg");
+  const body = await response.text();
+
+  expect(response.status).toBe(200);
+  expect(requested).toEqual(["https://api.hnpwa.com/v0/user/pg.json"]);
+  expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=900, stale-while-revalidate=3600");
+  expect(body).toContain("<title>pg | Super HN</title>");
+  expect(body).toContain('<link rel="canonical" href="https://superhn.org/user/pg"');
+  expect(body).toContain('<meta property="og:type" content="profile"');
+  expect(body).toContain("<h1>pg</h1>");
+  expect(body).toContain("<dd>1234</dd>");
+  expect(body).toContain("Profile text");
+});
+
+it("returns an uncached 404 when the profile is missing", async () => {
+  stubUpstream(null, 404);
+  const response = await get("/user/missing");
+
+  expect(response.status).toBe(404);
+  expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
+  expect(await response.text()).toContain("<h1>404 — Not found</h1>");
 });
 
 describe("search", () => {

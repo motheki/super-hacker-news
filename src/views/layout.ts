@@ -1,4 +1,3 @@
-import readerStart from "~/client/reader-start.js?raw";
 import favicon32Dark from "~/assets/favicon-32-dark.png?url";
 import favicon32 from "~/assets/favicon-32.png?url";
 import socialImage from "~/assets/super-hn-social.png?url";
@@ -13,7 +12,6 @@ import { palette } from "~/views/palette";
 export interface PageOptions {
   /** Defaults to `path`. */
   readonly canonical?: string;
-  readonly reader?: boolean;
   readonly description?: string;
   /** Extra markup for the end of the document head. */
   readonly head?: Markup;
@@ -68,7 +66,13 @@ export function layout(options: PageOptions, content: Renderable) {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        ${rawTextElement("script", readerStart, { "data-reader": options.reader })} ${head}
+        <link
+          rel="preload"
+          href="/fonts/GeistSerif-Regular.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin
+        />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#FFF8E7" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
@@ -79,13 +83,13 @@ export function layout(options: PageOptions, content: Renderable) {
         <meta property="og:site_name" content="${SITE_NAME}" />
         <meta property="og:title" content="${pageTitle}" />
         <meta property="og:description" content="${description}" />
-        ${!options.reader && html`<meta property="og:url" content="${canonicalUrl}" />`}
+        <meta property="og:url" content="${canonicalUrl}" />
         <meta property="og:image" content="${socialImageUrl}" />
         <meta name="twitter:card" content="summary_large_image" />
         <meta name="twitter:title" content="${pageTitle}" />
         <meta name="twitter:description" content="${description}" />
         <meta name="twitter:image" content="${socialImageUrl}" />
-        ${!options.reader && html`<link rel="canonical" href="${canonicalUrl}" />`}
+        <link rel="canonical" href="${canonicalUrl}" />
         <link rel="icon" href="/super-hn-monochrome.ico" sizes="any" />
         <link rel="shortcut icon" href="/super-hn-monochrome.ico" />
         <link
@@ -106,7 +110,7 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
-        ${rawTextElement("style", fontStyles + globalStyles)} ${PALETTE_SCRIPT}
+        ${rawTextElement("style", fontStyles + globalStyles)} ${PALETTE_SCRIPT} ${head}
       </head>
       <body>
         <a class="skip-link" href="#content">Skip to content</a>

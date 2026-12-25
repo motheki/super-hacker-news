@@ -40,7 +40,7 @@ const STATIC_OPTIONS = {
  * name at a time, each a provider request and a render, and they were most of the
  * Worker's requests. They stay open to readers who follow a link to one.
  */
-const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\nDisallow: /render\n\n${BLOCKED_AI_CRAWLERS.map(
+const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n\n${BLOCKED_AI_CRAWLERS.map(
   (crawler) => `User-agent: ${crawler}\nDisallow: /`,
 ).join("\n\n")}\n\nSitemap: ${SITE_URL}/sitemap.xml\nHost: ${SITE_URL}\n`;
 

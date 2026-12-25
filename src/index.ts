@@ -1,10 +1,8 @@
-import { WorkerEntrypoint } from "cloudflare:workers";
 import app from "vinext/server/app-router-entry";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
-import { LEGACY_SITE_HOST, SITE_URL } from "~/lib/site";
 import { addServerTiming } from "~/lib/timing";
 import { notFound, redirect, serverError } from "~/routes/respond";
 
@@ -16,6 +14,11 @@ async function handle(
   env: Env,
   ctx: ExecutionContext,
 ): Promise<Response> {
+  const legacyRedirect = redirectLegacy(url);
+  if (legacyRedirect !== null) return legacyRedirect;
+  const httpRedirect = redirectHttp(url);
+  if (httpRedirect !== null) return httpRedirect;
+
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { headers: { allow: ALLOWED_METHODS }, status: 405 });
   }
@@ -28,20 +31,11 @@ async function handle(
     return notFound();
   }
 
-  const fallback = /^\/render\/(post|user)\/[^/]+\/*$/u.test(url.pathname);
-  if (fallback) {
-    url.pathname = url.pathname.slice("/render".length);
-    request = new Request(url, request);
-  }
-
   const canonical = canonicalRoute(url);
-  if (canonical !== null) return redirect(fallback ? "/render" + canonical : canonical, 308);
+  if (canonical !== null) return redirect(canonical, 308);
 
   const start = performance.now();
   const response = await app.fetch(request, env, ctx);
-  const location = response.headers.get("location");
-  if (fallback && response.status === 302 && location?.startsWith("/post/"))
-    return redirect("/render" + location, 302);
   if (response.status === 500) return serverError();
   if (!isCacheablePath(url.pathname)) return response;
 
@@ -73,36 +67,17 @@ function finish(response: Response, isHttps: boolean) {
   return secured;
 }
 
-export class Renderer extends WorkerEntrypoint<Env> {
-  override async fetch(request: Request) {
+export default {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     let response: Response;
     try {
-      response = await handle(request, url, this.env, this.ctx);
+      response = await handle(request, url, env, ctx);
     } catch (error) {
       console.error("Unhandled error while rendering", url.pathname, error);
       response = serverError();
     }
 
     return finish(response, url.protocol === "https:");
-  }
-}
-
-export default {
-  fetch(request, _env, ctx) {
-    const url = new URL(request.url);
-    // Recover the path before a cross-origin redirect strips the referrer.
-    if (url.pathname === "/render" && (request.method === "GET" || request.method === "HEAD")) {
-      const source = URL.parse(request.headers.get("referer") ?? "");
-      const origin = url.hostname === LEGACY_SITE_HOST ? SITE_URL : "";
-      const response =
-        source?.origin === url.origin && /^\/(post|user)\/[^/]+$/u.test(source.pathname)
-          ? redirect(origin + "/render" + source.pathname, 302)
-          : notFound();
-      return finish(response, url.protocol === "https:");
-    }
-    const hostRedirect = redirectLegacy(url) ?? redirectHttp(url);
-    if (hostRedirect) return finish(hostRedirect, url.protocol === "https:");
-    return ctx.exports.Renderer.fetch(request);
   },
 } satisfies ExportedHandler<Env>;

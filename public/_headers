@@ -22,9 +22,3 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Permissions-Policy: camera=(), geolocation=(), microphone=()
   X-Frame-Options: DENY
-
-/post/*
-  Cache-Control: public, max-age=15
-
-/user/*
-  Cache-Control: public, max-age=15

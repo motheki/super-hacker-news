@@ -17,7 +17,7 @@ document.addEventListener("click", (event) => {
 });
 window.addEventListener("pagehide", rememberPosition);
 
-function restorePosition(event) {
+window.addEventListener("pageshow", (event) => {
   if (event.persisted || performance.getEntriesByType("navigation")[0]?.type !== "back_forward")
     return;
   const position = history.state?.position;
@@ -27,6 +27,4 @@ function restorePosition(event) {
     comment.scrollIntoView();
     scrollBy(0, comment.getBoundingClientRect().top - position.top);
   });
-}
-window.addEventListener("pageshow", restorePosition);
-window.addEventListener("discussion-ready", restorePosition);
+});
