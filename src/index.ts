@@ -1,5 +1,6 @@
 import app from "vinext/server/app-router-entry";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
+import { refreshFrontPage } from "~/lib/hacker-news/front-page";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
@@ -68,6 +69,9 @@ function finish(response: Response, isHttps: boolean) {
 }
 
 export default {
+  async scheduled(_event, env) {
+    await refreshFrontPage(env.FRONT_PAGE);
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     let response: Response;
