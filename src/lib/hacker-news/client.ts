@@ -178,6 +178,14 @@ export function fetchJson<T>(
   return fetchUpstream(url, "application/json", (response) => response.json(), parse, options);
 }
 
+export function fetchHtml<T>(
+  url: string,
+  parse: (html: string) => T | null,
+  options: Readonly<FetchOptions>,
+) {
+  return fetchUpstream(url, "text/html", (response) => response.text(), parse, options);
+}
+
 export function fetchXml<T>(
   url: string,
   parse: (xml: string) => T | null,

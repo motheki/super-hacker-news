@@ -55,5 +55,5 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
     </section>`,
   );
 
-  return htmlResponse(body, { cache: getFeedCache(topic.name), headers });
+  return htmlResponse(body, { cache: getFeedCache(topic.name, page), headers });
 }

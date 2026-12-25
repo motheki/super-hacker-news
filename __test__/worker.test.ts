@@ -1,5 +1,7 @@
 import { SELF } from "cloudflare:test";
+import { env } from "cloudflare:workers";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { refreshFrontPage } from "~/lib/hacker-news/front-page";
 
 const ORIGIN = "https://superhn.org";
 const EDGE_CACHE = "cloudflare-cdn-cache-control";
@@ -176,9 +178,81 @@ describe("feeds", () => {
     expect(body).toContain('href="/new/3"');
   });
 
-  it("caches the top feed for two minutes and falls back without retrying HackerWeb", async () => {
+  const frontPage = Array.from({ length: 30 }, (_, index) => {
+    const id = 500 - index;
+    const href = index === 0 ? "https://example.com/news" : `item?id=${id}`;
+    const age = `<span class="age" title="2026-12-23T19:17:45"><a href="item?id=${id}">12 hours ago</a></span>`;
+    const stats = `<span class="score">47 points</span> by <a href="user?id=alice">alice</a>
+      ${age} | <a href="item?id=${id}">${index ? "discuss" : "1&nbsp;comment"}</a>`;
+    return `<tr class="athing submission" id="${id}"><td><span class="titleline">
+      <a href="${href}">Story &amp; ${id}</a></span></td></tr>
+      <tr><td class="subtext">${index === 2 ? age : stats}</td></tr>`;
+  });
+
+  it("reads rankings, scores, ages and comments in one short-cached front page request", async () => {
+    const upstream = vi.fn(() => new Response(frontPage.join("")));
+    vi.stubGlobal("fetch", upstream);
+    const response = await get("/top");
+    const body = await response.text();
+    expect(upstream).toHaveBeenCalledTimes(1);
+    expect(upstream).toHaveBeenCalledWith("https://news.ycombinator.com/", expect.anything());
+    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=15, stale-while-revalidate=15");
+    const rows = body.split('<article class="feed-item">').slice(1);
+    expect(rows).toHaveLength(30);
+    expect(rows[0]).toContain('href="https://example.com/news"');
+    expect(rows[0]).toContain("Story &amp; 500");
+    expect(rows[0]).toContain("47 points");
+    expect(rows[0]).toContain('href="/user/alice"');
+    expect(rows[0]).toContain("12 hours ago");
+    expect(rows[0]).toContain("1 comment");
+    expect(rows[1]).toContain('href="/post/499">Story');
+    expect(rows[1]).toContain("0 comments");
+    expect(rows[2]).not.toContain("points");
+    expect(rows[2]).toContain('href="/post/498"');
+  });
+
+  it("serves scheduled imports without upstream calls and replaces expired data on demand", async () => {
+    const upstream = vi.fn(() => new Response(frontPage.join("")));
+    vi.stubGlobal("fetch", upstream);
+    await refreshFrontPage(env.FRONT_PAGE);
+    upstream.mockClear();
+    expect(await (await get("/top")).text()).toContain("Story &amp; 500");
+    expect(upstream).not.toHaveBeenCalled();
+    vi.setSystemTime(Date.now() + 76_000);
+    upstream.mockImplementation(() => new Response(frontPage.join("").replace("Story", "Fresh")));
+    try {
+      expect(await (await get("/top")).text()).toContain("Fresh &amp; 500");
+    } finally {
+      vi.useRealTimers();
+      await env.FRONT_PAGE.delete("top-v1");
+    }
+    expect(upstream).toHaveBeenCalledTimes(1);
+  });
+
+  it("discards a truncated front page and falls back to HackerWeb", async () => {
     const upstream = vi
       .fn()
+      .mockImplementationOnce(() => new Response(frontPage.slice(0, 29).join("")))
+      .mockImplementationOnce(() => Response.json([story]));
+    vi.stubGlobal("fetch", upstream);
+    const response = await get("/top");
+    expect(await response.text()).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
+    expect(upstream.mock.calls[1]?.[0]).toBe("https://api.hackerwebapp.com/news?page=1.json");
+  });
+
+  it("keeps the two-minute cache on later Top pages", async () => {
+    const requests = stubUpstream([story]);
+    const response = await get("/top/2");
+    expect(requests).toEqual(["https://api.hackerwebapp.com/news?page=2.json"]);
+    expect(response.headers.get(EDGE_CACHE)).toBe(
+      "public, max-age=120, stale-while-revalidate=300",
+    );
+  });
+
+  it("falls back to the official API without retrying either feed", async () => {
+    const upstream = vi
+      .fn()
+      .mockImplementationOnce(() => new Response(null, { status: 503 }))
       .mockImplementationOnce(() => new Response(null, { status: 503 }))
       .mockImplementationOnce(() => Response.json([101]))
       .mockImplementationOnce(() =>
@@ -188,11 +262,8 @@ describe("feeds", () => {
     const response = await get("/top");
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("Fallback");
-    expect(response.headers.get(EDGE_CACHE)).toBe(
-      "public, max-age=120, stale-while-revalidate=300",
-    );
-    expect(upstream).toHaveBeenCalledTimes(3);
-    expect(upstream.mock.calls[1]?.[0]).toBe(
+    expect(upstream).toHaveBeenCalledTimes(4);
+    expect(upstream.mock.calls[2]?.[0]).toBe(
       "https://hacker-news.firebaseio.com/v0/topstories.json",
     );
   });
