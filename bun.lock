@@ -16,6 +16,7 @@
         "@cloudflare/vite-plugin": "^2.1.1",
         "@cloudflare/vitest-plugin": "^1.12.1",
         "@types/sanitize-html": "^2.16.2",
+        "@vinext/cloudflare": "1.5.1",
         "@vitejs/plugin-react": "^6.4.0",
         "@vitejs/plugin-rsc": "^0.5.41",
         "cf": "^1.1.0",
@@ -60,6 +61,8 @@
     "@cloudflare/workerd-linux-arm64": ["@cloudflare/workerd-linux-arm64@1.20261210.1", "", { "os": "linux", "cpu": "arm64" }, "sha512-9tbo15YeNmmnYorwOFFM+4UwFyLlVsusn1Qinhmk4Xvz601TZRZj8lsD/zAE9apM3EHaIsbx6XjRVtS4rjhsvw=="],
 
     "@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261210.1", "", { "os": "win32", "cpu": "x64" }, "sha512-ALECM7UFvYkW3Cpw8hyXHGFcMEyI+RwIbUVeRbcoKRQQzfMtSY+Osp/3GaActFKviUV5I6GjgyI9F5+tzF66JQ=="],
+
+    "@cloudflare/workers-response-store": ["@cloudflare/workers-response-store@1.2.1", "", {}, "sha512-fJ1oqoMXb0N+WygOd1+lzIEJFHkXqnzmNW+VRVuXYePJLdUuc0NOpgR1YwuVIjF1L6mibWBbOKT8Kytbn/QWqg=="],
 
     "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261210.1", "", {}, "sha512-Vd0mQBI15mjxeXNt8Md6pALkdVQmVoMzN96TEFQscaku8O//kbYFBQI9KDLMPFNZs2sEFutGhwWgYiS0sfgsGg=="],
 
@@ -370,6 +373,8 @@
     "@unpic/react": ["@unpic/react@1.0.2", "", { "dependencies": { "@unpic/core": "^1.0.3" }, "peerDependencies": { "next": "^13.0.0 || ^14.0.0 || ^15.0.0 || ^16.0.0", "react": "^17.0.0 || ^18.0.0 || ^19.0.0", "react-dom": "^17.0.0 || ^18.0.0 || ^19.0.0" }, "optionalPeers": ["next"] }, "sha512-5RmRfELwTF8w+4zjtQGqjpvX+RU2VLvis3xDCS1O2uWk0PZN2cvatL+3/KAR3mshAuRrkFGTX1XwyAezSXaoCA=="],
 
     "@vercel/og": ["@vercel/og@1.0.3", "", { "dependencies": { "@resvg/resvg-wasm": "2.4.1", "satori": "0.33.5" }, "optionalDependencies": { "sharp": "^0.35.3" } }, "sha512-/iYJ34PDu4lty1TXdL86qHEw8viveHTllG1PWLuJX8tSFfqKL7kyVJeUORJmQ250bHB0h+alcalXUlza3c/NSA=="],
+
+    "@vinext/cloudflare": ["@vinext/cloudflare@1.5.1", "", { "dependencies": { "@cloudflare/workers-response-store": "1.2.1" }, "peerDependencies": { "@cloudflare/vite-plugin": "*", "cf": "*", "vinext": "^1.4.8" }, "optionalPeers": ["@cloudflare/vite-plugin", "cf"], "bin": { "vinext-cloudflare": "dist/cli.js", "@vinext/cloudflare": "dist/cli.js" } }, "sha512-g7Uh9sRlCyF70YaA25R9WDiCz2xDbfIaH2lEmKS+Qx0N8Ht+1iWAVVKumBXLBtZ/jIBq18YD6zRZ33t4+zTkeQ=="],
 
     "@vinext/types": ["@vinext/types@1.0.2", "", {}, "sha512-ORcuy4DNiT2EFsLsCh2FtZz1I7Q3HGf1PSu80ALqwlq+en7UJeLKQE7FmKgvW0cJL79GvZuZe4jddzGpqDMw/Q=="],
 

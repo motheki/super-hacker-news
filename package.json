@@ -9,10 +9,10 @@
   },
   "type": "module",
   "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
-    "deploy": "cf deploy",
-    "previews": "cf previews deploy",
+    "dev": "vp dev",
+    "build": "vp build",
+    "deploy": "vinext-cloudflare deploy",
+    "previews": "vinext-cloudflare previews deploy",
     "check": "bun run types && vp check",
     "test": "cf build --quiet && vp test",
     "types": "cf workers types && vinext typegen"
@@ -29,6 +29,7 @@
     "@cloudflare/vite-plugin": "^2.1.1",
     "@cloudflare/vitest-plugin": "^1.12.1",
     "@types/sanitize-html": "^2.16.2",
+    "@vinext/cloudflare": "1.5.1",
     "@vitejs/plugin-react": "^6.4.0",
     "@vitejs/plugin-rsc": "^0.5.41",
     "cf": "^1.1.0",

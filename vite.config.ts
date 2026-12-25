@@ -1,3 +1,4 @@
+import { staticReader } from "./reader-build";
 import { cloudflare } from "@cloudflare/vite-plugin";
 import vinext from "vinext";
 import { type Plugin, minify } from "vite";
@@ -28,6 +29,7 @@ export default defineConfig({
     vinext({ nextConfig: { skipTrailingSlashRedirect: true } }),
     cloudflare({ viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] } }),
     minifyClientScripts(),
+    staticReader(),
   ],
   resolve: { tsconfigPaths: true },
   build: {

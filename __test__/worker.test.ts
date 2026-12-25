@@ -41,6 +41,7 @@ describe("redirects", () => {
       ["/search/?q=rust", "/search?q=rust"],
       ["/search/suggest/?q=rust", "/search/suggest?q=rust"],
       ["/post/8863?x=1", "/post/8863"],
+      ["/render/post/8863/?x=1", "/render/post/8863"],
     ] as const) {
       const response = await get(path);
 
@@ -322,7 +323,7 @@ it("routes a discussion to the requested post and serves escaped code without to
       },
     ],
   });
-  const response = await get("/post/8863");
+  const response = await get("/render/post/8863");
   const body = await response.text();
 
   expect(response.status).toBe(200);
@@ -331,6 +332,22 @@ it("routes a discussion to the requested post and serves escaped code without to
   expect(body).toContain("content-visibility:auto");
   expect(body).toContain('<article class="comment" id="comment-8864">');
   expect(body).toContain("<pre><code>if (a &lt; b) return;</code></pre>");
+});
+
+it("only redirects a scriptless reader to a same-site profile or discussion", async () => {
+  const response = await get("/render", { headers: { referer: ORIGIN + "/user/pg" } });
+  expect(response.status).toBe(302);
+  expect(response.headers.get("location")).toBe("/render/user/pg");
+  expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
+  const legacy = "https://super-hn.trevor-opiyo.workers.dev";
+  const fromLegacy = await SELF.fetch(legacy + "/render", {
+    headers: { referer: legacy + "/user/pg" },
+    redirect: "manual",
+  });
+  expect(fromLegacy.headers.get("location")).toBe(ORIGIN + "/render/user/pg");
+  expect(
+    (await get("/render", { headers: { referer: "https://example.org/user/pg" } })).status,
+  ).toBe(404);
 });
 
 describe("search", () => {

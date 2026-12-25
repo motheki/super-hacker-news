@@ -2,7 +2,7 @@
 
 ![Super HN black-and-white gourd emblem](src/assets/super-hn-social.png)
 
-Super HN is a server-rendered Hacker News reader at [superhn.org](https://superhn.org). It runs on one [Cloudflare Worker](https://developers.cloudflare.com/workers/) using [vinext](https://vinext.dev/), Vite+ and the [Cloudflare CLI](https://developers.cloudflare.com/cf/projects/).
+Super HN is a Hacker News reader at [superhn.org](https://superhn.org). It runs on one [Cloudflare Worker](https://developers.cloudflare.com/workers/) using [vinext](https://vinext.dev/), Vite+ and the [Cloudflare CLI](https://developers.cloudflare.com/cf/projects/).
 
 Browse Top, New, Ask, Show and [Second-Chance Pool](https://news.ycombinator.com/pool). Select a headline to open the story, the author's name to view their profile, or the speech bubble to read the discussion. On smaller screens the topics move below the logo and the discussion link sits alongside the story metadata. The header stays visible while scrolling.
 
@@ -48,15 +48,15 @@ bun run build
 bun run deploy
 ```
 
-- `dev`, `build`, `deploy`, and `previews` run the project's own copy of `cf`: `cf dev`, `cf build`, `cf deploy`, and `cf previews deploy`. `cf` delegates the dev server and the build to Vite+, and writes the build to `.cloudflare/output/`.
+- `dev` and `build` use Vite+. The Cloudflare plugin writes Build Output to `.cloudflare/output/`. Development uses the server routes for profiles and discussions. Run `bun run build` and `bunx vp preview` to exercise the generated reader.
 - `check` generates Worker and route types, then checks formatting, lint rules and types with `vp check`.
 - `test` builds the Worker and runs `__test__/` in the Workers runtime through `@cloudflare/vitest-plugin`. The request tests exercise the compiled vinext routes.
 
-To try a production build without deploying, run `bun run build` and then `bunx vp preview`, or `bun run deploy --prebuilt --dry-run`.
+To try a production build without deploying, run `bun run build` and then `bunx vp preview`, or `bunx cf deploy --prebuilt --dry-run`.
 
 ### Deployment
 
-Cloudflare Workers Builds runs one command for each push, and the command builds before it uploads. A push to `master` deploys with `bun run deploy`. A push to any other branch deploys a preview with `bun run previews`.
+Follow the [vinext Workers Builds guide](https://vinext.dev/docs/deploying/cloudflare). Leave the build command empty. A push to `master` runs `bun run deploy` (`vinext-cloudflare deploy`). Other branches use `bun run previews` (`vinext-cloudflare previews deploy`). Each command builds for the appropriate target and uploads with `cf`. Run `bun run deploy --dry-run` to validate the setup.
 
 ## Structure
 
@@ -70,7 +70,7 @@ Cloudflare Workers Builds runs one command for each push, and the command builds
 - `src/assets/` and `src/styles/`: monochrome logo, light/dark favicons and header icons, app icons, README/social artwork, and shared styles. Imported images use content-hashed URLs under `/_next/static/` and are never inlined as `data:` URLs, which Safari ignores for icons; the ICO favicon has a versioned URL. Each page includes the shared CSS and font declarations inline.
 - `public/`: files served as-is by Workers static assets, including the ICO favicons and `apple-touch-icon.png` at the root path iOS looks for, and `_headers`, which sets their cache and security headers.
 
-The Worker cache is enabled in `cloudflare.config.ts`, and each response states its edge lifetime in a `Cloudflare-CDN-Cache-Control` header. The first Top page stays fresh for 60 seconds with up to 45 more seconds during revalidation. New and search results stay fresh for one minute, later Top pages, Ask and Show for two minutes, Pool for five minutes and profiles for 15 minutes. The edge can serve stale content while revalidating. Discussion cache lifetimes increase with age. Browsers keep pages for 15 seconds. Responses that declare no lifetime are sent with `no-store`, because the Worker cache would otherwise keep them. Search requests ask Algolia for only the fields the page renders, and for only eight stories when the palette asks; the Worker caches those responses for one minute. Errors are uncached. Upstream outages without a usable fallback return a retryable 503. Static assets use `public/_headers`; `src/index.ts` applies the headers of dynamic responses.
+Only the `Renderer` entrypoint uses Workers Caching. This keeps ordinary static asset requests outside the Worker cache, where [even hits count toward request limits](https://developers.cloudflare.com/workers/platform/pricing/). Budget for two requests per dynamic page, including Top, because the default Worker calls the cache-enabled renderer. Each dynamic response states its edge lifetime in a `Cloudflare-CDN-Cache-Control` header. The first Top page stays fresh for 60 seconds with up to 45 more seconds during revalidation. New and search results stay fresh for one minute, later Top pages, Ask and Show for two minutes, Pool for five minutes and profiles for 15 minutes. The edge can serve stale content while revalidating. Discussion cache lifetimes increase with age. Browsers keep pages for 15 seconds. Responses that declare no lifetime are sent with `no-store`, because the Worker cache would otherwise keep them. Search requests ask Algolia for only the fields the page renders, and for only eight stories when the palette asks; the Worker caches those responses for one minute. Errors are uncached. Upstream outages without a usable fallback return a retryable 503. Static assets use `public/_headers`; `src/index.ts` applies the headers of dynamic responses.
 
 On a cache miss or revalidation, the Worker reads the public Hacker News front page in one HTTP request. All 30 stories, ranks, displayed ages, points and discussion counts come from the same response. This runs only when someone visits `/top`. It needs no scheduled Worker invocations or KV operations. A cold request can wait up to 800 ms for Hacker News. If that request fails or the page is incomplete, the Worker tries HackerWeb, which can lag during an outage.
 
@@ -78,11 +78,17 @@ HackerWeb gets its full two-second timeout before the Worker switches to the off
 
 Compare `hn.feed_load`, `hn.post_selection`, `hn.post_cache` and `hn.render` in Worker logs to separate upstream waits, background writes and total route time. Check the cache status when reading Server-Timing because a hit carries the original render's timings.
 
+## Static reader
+
+The Vite plugin in `reader-build.ts` builds the shared HTML layout and a client-only JavaScript entry. Cloudflare serves `/user/:name` and `/post/:id` through `public/_redirects` as static files. Only the layout and code ship at build time. The browser requests live JSON from HNPWA or HackerWeb in parallel with the renderer, omitting credentials and the referrer. Those services see the reader's network address and the requested name or ID. A 100 ms mouse hover can start the data request and preload the reader code early unless Data Saver is on. The tab reuses its latest response of each kind for up to 15 seconds. Storage is optional. The renderer validates the data and uses the same escaped templates and HTML sanitizer as the server.
+
+The browser checks empty discussions against the official Firebase item. Missing, mismatched, unverified or slow responses take the server path under `/render/`, which retains official verification, comment redirects and outage recovery. Without scripts, the reader offers a server link that uses the same-origin referrer to recover the path. With referrers disabled, prepend `/render` to the original path. Static documents initially return 200 and generic metadata, so clients that do not run JavaScript get the shell. Invalid IDs are resolved on the server fallback. A cold browser may spend extra time connecting to the provider even when a server-rendered copy was already cached.
+
 ## Navigation transitions
 
 Every navigation is a normal page load. [Cross-document view transitions](https://developer.mozilla.org/en-US/docs/Web/CSS/@view-transition), declared in `src/styles/global.css`, crossfade the main content for 120ms; there is no client-side router. Topic changes, pagination, discussions, profiles, and browser back/forward use the same brief crossfade; these reading views do not imply a left/right spatial order. The header has its own transition name and stays steady while its selected topic updates. Browser-generated group geometry animations are disabled so changes in content height or restored scroll position cannot stretch the page or outlast the fade.
 
-All comments are in the HTML. The browser can skip layout of offscreen top-level threads until they approach the viewport. When Back or Forward rebuilds a discussion, the discussion script restores the visible comment and its offset because estimated thread heights can change. Native back-forward cache restores and normal comment anchors use the browser's own behavior. Reduced-motion preferences disable the fade, and browsers without view transition support navigate without one.
+The reader renders the entire comment tree together. The browser can skip layout of offscreen top-level threads until they approach the viewport. When Back or Forward rebuilds a discussion, the discussion script restores the visible comment and its offset because estimated thread heights can change. Native back-forward cache restores and normal comment anchors use the browser's own behavior. Reduced-motion preferences disable the fade, and browsers without view transition support navigate without one.
 
 Internal links marked `data-prefetch` are prefetched when a press begins, through a [speculation rule](https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API) in the document head. Browsers without support load the page on navigation as usual.
 
