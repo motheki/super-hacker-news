@@ -1,7 +1,7 @@
 import { bindings, defineConfig } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   worker: {
     name: "super-hn",
     compatibilityDate: "2026-12-07",
@@ -10,17 +10,9 @@ export default defineConfig({
     assets: {
       htmlHandling: "none",
       notFoundHandling: "none",
-      // Serve public files directly so they retain the cache policy from public/_headers.
-      runWorkerFirst: [
-        "/*",
-        "!/_next/static/*",
-        "!/*/_next/static/*",
-        "!/fonts/*",
-        "!/apple-touch-icon.png",
-        "!/*.ico",
-      ],
+      runWorkerFirst: mode === "development" ? ["/*", "!/fonts/*", "!/*.ico", "!/*.png"] : true,
     },
-    env: { ASSETS: bindings.assets() },
+    env: mode === "development" ? { ASSETS: bindings.assets() } : {},
     workersDev: true,
     cache: { enabled: false },
     observability: {
@@ -33,4 +25,4 @@ export default defineConfig({
     },
     domains: ["superhn.org"],
   },
-});
+}));

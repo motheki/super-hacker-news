@@ -1,4 +1,6 @@
+import files from "virtual:browser-files";
 import app from "vinext/server/app-router-entry";
+import { browserFile } from "~/lib/browser-file";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isPagePath } from "~/lib/route";
@@ -21,6 +23,8 @@ async function handle(
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { headers: { allow: ALLOWED_METHODS }, status: 405 });
   }
+  const asset = files?.[url.pathname];
+  if (asset) return browserFile(url.pathname, asset, request.method);
   const api = url.pathname.startsWith("/api/");
   const path = api ? url.pathname.slice(4) : url.pathname;
   // Empty interior segments used to miss. vinext would redirect to a different path.
@@ -38,11 +42,16 @@ async function handle(
   if (canonical !== null) return redirect(api ? "/api" + canonical : canonical, 308);
 
   if (!api && !["/", "/manifest.webmanifest", "/sitemap.xml", "/robots.txt"].includes(path)) {
-    const shell = await env.ASSETS.fetch(new URL("/index.html", url));
-    if (!shell.ok) return serverError();
-    return new Response(request.method === "HEAD" ? null : shell.body, {
-      status: isPagePath(path) ? 200 : 404,
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "private, no-cache" },
+    const status = isPagePath(path) ? 200 : 404;
+    const shell = files?.["/index.html"];
+    if (shell) return browserFile("/index.html", shell, request.method, status);
+    // Only the local dev server needs Vite to transform the document on request.
+    if (!env.ASSETS) return serverError();
+    const local = await env.ASSETS.fetch(new URL("/index.html", url));
+    if (!local.ok) return serverError();
+    return new Response(request.method === "HEAD" ? null : local.body, {
+      status,
+      headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
     });
   }
 

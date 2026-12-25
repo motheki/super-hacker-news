@@ -1,4 +1,3 @@
-import "client-only";
 import { isPagePath } from "~/lib/route";
 import { SITE_NAME, SITE_URL } from "~/lib/site";
 import { layout } from "~/views/layout";

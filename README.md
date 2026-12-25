@@ -70,7 +70,9 @@ Follow the [vinext Workers Builds guide](https://vinext.dev/docs/deploying/cloud
 
 The Worker has no KV binding, response cache or discussion snapshot store. Provider requests use `cache: "no-store"`. Responses specify `Cloudflare-CDN-Cache-Control: no-store`. Cacheable responses are private to the browser.
 
-Browsers revalidate the shell, keep JSON for 15 seconds and keep search suggestions for one minute. Errors and redirects use `no-store`. The browser can reuse the manifest and robots file for a day and the sitemap for an hour. The static file policies in `public/_headers` allow one year for hashed files, 30 days for fonts and a day for icons.
+Browsers revalidate the shell, keep JSON for 15 seconds and keep search suggestions for one minute. Errors and redirects use `no-store`. The browser can reuse the manifest and robots file for a day and the sitemap for an hour. The browser can keep hashed files for a year, fonts for 30 days and icons for a day.
+
+`browser-build.ts` packages the shell, scripts, styles and public files into the Worker bundle. Production serves them through `src/lib/browser-file.ts` without a static asset binding. Each file request that leaves the browser invokes the Worker. Only local development uses the Vite asset binding.
 
 ## Navigation transitions
 

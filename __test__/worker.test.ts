@@ -151,6 +151,24 @@ describe("response policy", () => {
 });
 
 describe("static routes", () => {
+  it("serves the built script and fonts from the Worker with private browser caching", async () => {
+    const html = await (await get("/top")).text();
+    const script = html.match(/src="(\/_next\/static\/[^"]+\.js)"/u)?.[1];
+    expect(script).toBeDefined();
+    for (const [path, type, lifetime] of [
+      [script!, "text/javascript", "31536000, immutable"],
+      ["/fonts/GeistSerif-Regular.woff2", "font/woff2", "2592000"],
+      ["/icon-192.png", "image/png", "86400"],
+    ] as const) {
+      const response = await get(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toContain(type);
+      expect(response.headers.get("cache-control")).toBe("private, max-age=" + lifetime);
+      expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
+      expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(0);
+    }
+  });
+
   it("serves robots.txt", async () => {
     const response = await get("/robots.txt");
     const body = await response.text();

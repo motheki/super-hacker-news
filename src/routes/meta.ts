@@ -1,5 +1,3 @@
-import icon192 from "~/assets/icon-192.png?url";
-import icon512 from "~/assets/icon-512.png?url";
 import { getBestStoryIds } from "~/lib/data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
@@ -49,13 +47,13 @@ const MANIFEST = JSON.stringify({
   icons: [
     {
       sizes: "192x192",
-      src: icon192,
+      src: "/icon-192.png",
       type: "image/png",
     },
     {
       purpose: "any maskable",
       sizes: "512x512",
-      src: icon512,
+      src: "/icon-512.png",
       type: "image/png",
     },
   ],
