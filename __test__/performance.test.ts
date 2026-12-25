@@ -40,7 +40,7 @@ describe("discussion providers", () => {
     expect(loaders.getSecondary).not.toHaveBeenCalled();
   });
 
-  it("starts both backups after 900 ms and cancels a slow primary", async () => {
+  it("starts both backups after 500 ms and cancels a slow primary", async () => {
     vi.useFakeTimers();
     const loaders = providers();
     loaders.getAggregated.mockImplementation(
@@ -50,7 +50,7 @@ describe("discussion providers", () => {
         }),
     );
     const result = loadPost(post.id, loaders);
-    await vi.advanceTimersByTimeAsync(899);
+    await vi.advanceTimersByTimeAsync(499);
     expect(loaders.getSecondary).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
     expect((await result)?.title).toBe("Secondary");
@@ -67,7 +67,7 @@ describe("discussion providers", () => {
     loaders.getAggregated.mockReturnValue(primary.promise);
     loaders.getSecondary.mockReturnValue(secondary.promise);
     const result = loadPost(post.id, loaders);
-    await vi.advanceTimersByTimeAsync(900);
+    await vi.advanceTimersByTimeAsync(500);
     primary.resolve(post);
     expect(await result).toBe(post);
     expect(loaders.getSecondary.mock.calls[0]?.[0].aborted).toBe(true);
@@ -83,7 +83,7 @@ describe("discussion providers", () => {
       loaders.getAggregated.mockReturnValue(primary.promise);
       loaders.getSecondary.mockResolvedValue(backup);
       const result = loadPost(post.id, loaders);
-      await vi.advanceTimersByTimeAsync(901);
+      await vi.advanceTimersByTimeAsync(501);
       expect(loaders.getOfficialPost).not.toHaveBeenCalled();
       primary.resolve(post);
       expect(await result).toBe(post);
@@ -100,7 +100,7 @@ describe("discussion providers", () => {
     loaders.getSecondary.mockReturnValue(secondary.promise);
     loaders.getOfficialRoot.mockResolvedValue({ ...root, descendants: 0 });
     const result = loadPost(post.id, loaders);
-    await vi.advanceTimersByTimeAsync(900);
+    await vi.advanceTimersByTimeAsync(500);
     primary.resolve(empty);
     expect(await result).toBe(empty);
     secondary.resolve(empty);

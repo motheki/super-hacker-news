@@ -44,7 +44,7 @@ export function searchContent(params: SearchParams, results: SearchResults) {
           <option${attrs({ selected: sort === "relevance", value: "relevance" })}>Relevance</option>
           <option${attrs({ selected: sort === "date", value: "date" })}>Date</option>
         </select>
-
+        <noscript><button class="search-submit" type="submit">Search</button></noscript>
       </form>
 
       ${

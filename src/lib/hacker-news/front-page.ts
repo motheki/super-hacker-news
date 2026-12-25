@@ -67,8 +67,9 @@ function parseFrontPage(html: string): TopicItem[] | null {
   return items;
 }
 
-export function fetchFrontPage(budget: RequestBudget) {
-  return fetchHtml("https://news.ycombinator.com/", parseFrontPage, {
+export function fetchFrontPage(topic: string, budget: RequestBudget) {
+  const path = topic === "news" ? "" : topic;
+  return fetchHtml(`https://news.ycombinator.com/${path}`, parseFrontPage, {
     budget,
     operation: "feed",
     provider: "hn",

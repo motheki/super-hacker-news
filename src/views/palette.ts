@@ -25,7 +25,7 @@ export const searchIcon = (size: number) =>
 
 /**
  * The search palette: a modal dialog that floats above every page. It is opened and filled by
- * src/client/palette.js. The toolbar link also opens /search in a separate tab.
+ * src/client/palette.js; without JavaScript the header's search link opens /search instead.
  */
 export function palette() {
   return html`<dialog${attrs({

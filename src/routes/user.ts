@@ -1,10 +1,13 @@
+import { userContent } from "~/views/user";
+import { USER_CACHE } from "~/lib/cache";
 import { DataUnavailableError, getUser } from "~/lib/data";
 import { isValidUserName } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
-import { jsonResponse, notFound, unavailable } from "~/routes/respond";
+import { htmlResponse, notFound, unavailable } from "~/routes/respond";
+import { layout } from "~/views/layout";
 
-/** `/api/user/:userName`. */
-export async function userRoute(userName: string) {
+/** `/user/:userName`. */
+export async function userRoute(url: URL, userName: string) {
   if (!isValidUserName(userName)) return notFound();
 
   const headers = new Headers();
@@ -20,5 +23,17 @@ export async function userRoute(userName: string) {
   }
   if (user === null) return notFound(headers);
 
-  return jsonResponse(user, { headers });
+  const id = encodeURIComponent(user.id);
+  const body = layout(
+    {
+      canonical: `/user/${id}`,
+      description: `Hacker News profile for ${user.id}, with ${user.karma} karma.`,
+      openGraphType: "profile",
+      path: url.pathname,
+      title: user.id,
+    },
+    userContent(user),
+  );
+
+  return htmlResponse(body, { cache: USER_CACHE, headers });
 }

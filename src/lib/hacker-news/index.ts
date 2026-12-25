@@ -20,11 +20,15 @@ function reportPostSelection(metric: PostSelectionMetric) {
 
 export async function fetchTopicItems(topic: string, page: number, budget = new RequestBudget()) {
   const start = performance.now();
-  let provider = topic === "pool" ? "hnrss" : "hackerwebapp";
+  let provider = "hn";
   try {
-    if (topic === "pool") return page === 1 ? await fetchPool(budget) : null;
-    const loadFeed = () =>
-      preferPrimary(
+    if (topic === "pool" && page !== 1) return null;
+    const loadFeed = () => {
+      if (topic === "pool") {
+        provider = "hnrss";
+        return fetchPool(budget);
+      }
+      return preferPrimary(
         "feed",
         () => {
           provider = "hackerwebapp";
@@ -35,9 +39,9 @@ export async function fetchTopicItems(topic: string, page: number, budget = new 
           return officialProvider.getTopics(topic, page, budget);
         },
       );
-    if (topic !== "news" || page !== 1) return await loadFeed();
-    provider = "hn";
-    return await preferPrimary("front-page", () => fetchFrontPage(budget), loadFeed);
+    };
+    if (page !== 1) return await loadFeed();
+    return await preferPrimary("front-page", () => fetchFrontPage(topic, budget), loadFeed);
   } finally {
     console.info(
       JSON.stringify({

@@ -1,7 +1,8 @@
+import { SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
 import { getBestStoryIds } from "~/lib/data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
-import { textResponse } from "~/routes/respond";
+import { textResponse, unavailable } from "~/routes/respond";
 
 const BLOCKED_AI_CRAWLERS = [
   "AI2Bot",
@@ -28,7 +29,8 @@ const BLOCKED_AI_CRAWLERS = [
 
 /** These only change with a deploy, so browsers may keep them for a day too. */
 const STATIC_OPTIONS = {
-  headers: { "cache-control": "private, max-age=86400" },
+  cache: STATIC_CACHE,
+  headers: { "cache-control": `public, max-age=${STATIC_CACHE.maxAge}` },
 };
 
 /**
@@ -70,12 +72,9 @@ export const manifestRoute = () =>
   textResponse(MANIFEST, "application/manifest+json", STATIC_OPTIONS);
 
 export async function sitemapRoute() {
-  let ids: number[] = [];
-  try {
-    ids = (await getBestStoryIds()) ?? [];
-  } catch (error) {
-    console.error("Unable to include story URLs in the sitemap", error);
-  }
+  // A partial 200 would replace the last complete sitemap during a provider outage.
+  const ids = await getBestStoryIds().catch(() => null);
+  if (!ids?.length) return unavailable();
 
   const urls = [
     ...TOPICS.map((topic) => `${SITE_URL}/${topic.name}`),
@@ -87,6 +86,7 @@ export async function sitemapRoute() {
   const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
   return textResponse(body, "application/xml; charset=utf-8", {
-    headers: { "cache-control": "private, max-age=3600" },
+    cache: SITEMAP_CACHE,
+    headers: { "cache-control": `public, max-age=${SITEMAP_CACHE.maxAge}` },
   });
 }
