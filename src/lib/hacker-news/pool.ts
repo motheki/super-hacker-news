@@ -45,7 +45,6 @@ function parsePool(xml: string) {
 export async function fetchPool(budget: RequestBudget) {
   const items = await fetchXml("https://hnrss.org/pool", parsePool, {
     budget,
-    cacheTtlSeconds: 300,
     operation: "pool",
     provider: "hnrss",
   });

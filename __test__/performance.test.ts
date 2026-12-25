@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
-import { withPostCache, type PostCache } from "~/lib/hacker-news/post-cache";
 import { loadPost, PostUnavailableError } from "~/lib/hacker-news/post-loader";
 import type { Post } from "~/lib/post";
 
@@ -124,89 +123,5 @@ describe("discussion providers", () => {
       /budget/u,
     );
     expect(loaders.getOfficialPost).not.toHaveBeenCalled();
-  });
-});
-
-function postStore() {
-  const entries = new Map<string, Response>();
-  const cache: PostCache = {
-    match: (key) => Promise.resolve(entries.get(key)?.clone()),
-    delete: (key) => Promise.resolve(entries.delete(key)),
-    put: (key, value) => {
-      entries.set(key, value);
-      return Promise.resolve();
-    },
-  };
-  let time = 1000;
-  const options = { openCache: () => Promise.resolve(cache), now: () => time, report: vi.fn() };
-  const restore = () =>
-    withPostCache(post.id, () => Promise.reject(new PostUnavailableError("offline")), options);
-  return {
-    cache,
-    options,
-    restore,
-    advance: (ms: number) => {
-      time += ms;
-    },
-  };
-}
-
-describe("discussion fallback cache", () => {
-  it("returns before the write finishes and limits recovery to one hour", async () => {
-    const { cache, options, restore, advance } = postStore();
-    const gate = Promise.withResolvers<void>();
-    const put = cache.put.bind(cache);
-    cache.put = async (key, response) => {
-      await gate.promise;
-      await put(key, response);
-    };
-    const tasks: Promise<void>[] = [];
-    expect(
-      await withPostCache(post.id, () => Promise.resolve(post), {
-        ...options,
-        waitUntil: (work) => tasks.push(work),
-      }),
-    ).toBe(post);
-    expect(tasks).toHaveLength(1);
-    gate.resolve();
-    await Promise.all(tasks);
-    expect(await restore()).toEqual({
-      ...post,
-      comments: [{ id: 124, comments: [], comments_count: 0 }],
-      stale: true,
-    });
-    advance(3_600_000);
-    await expect(restore()).rejects.toThrow("offline");
-  });
-
-  it("prevents an older slow load from overwriting a newer snapshot", async () => {
-    const { options, restore, advance } = postStore();
-    const slow = Promise.withResolvers<Post>();
-    const pending = withPostCache(post.id, () => slow.promise, options);
-    advance(100);
-    await withPostCache(post.id, () => Promise.resolve(post), options);
-    slow.resolve(empty);
-    await pending;
-    expect((await restore())?.comments_count).toBe(1);
-  });
-
-  it("does not resurrect a discussion when a write completes after deletion", async () => {
-    const { cache, options, restore, advance } = postStore();
-    const gate = Promise.withResolvers<void>();
-    const put = cache.put.bind(cache);
-    cache.put = async (key, response) => {
-      if (!key.endsWith("/deleted")) await gate.promise;
-      await put(key, response);
-    };
-    const tasks: Promise<void>[] = [];
-    await withPostCache(post.id, () => Promise.resolve(post), {
-      ...options,
-      waitUntil: (work) => tasks.push(work),
-    });
-    advance(100);
-    await withPostCache(post.id, () => Promise.resolve(null), options);
-    gate.resolve();
-    await Promise.all(tasks);
-    await expect(restore()).rejects.toThrow("offline");
   });
 });

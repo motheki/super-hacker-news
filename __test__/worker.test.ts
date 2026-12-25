@@ -1,3 +1,11 @@
+import type { Post } from "~/lib/post";
+import type { User } from "~/lib/user";
+import type { SearchResults } from "~/lib/search";
+import { feedContent } from "~/views/feed";
+import { postContent } from "~/views/post";
+import { userContent } from "~/views/user";
+import { searchContent } from "~/views/search";
+import { paletteResults } from "~/views/palette";
 import { SELF } from "cloudflare:test";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 
@@ -31,12 +39,13 @@ describe("redirects", () => {
     expect(response.headers.get("location")).toBe("/top");
   });
 
-  it("removes trailing slashes and unused queries from cacheable paths", async () => {
+  it("removes trailing slashes and unused queries from pages and APIs", async () => {
     for (const [path, location] of [
       ["/top/", "/top"],
       ["/top?utm_source=x", "/top"],
       ["/top?page=3", "/top/3"],
       ["/top/1", "/top"],
+      ["/api/top/1", "/api/top"],
       ["/pool/?x=1", "/pool"],
       ["/search/?q=rust", "/search?q=rust"],
       ["/search/suggest/?q=rust", "/search/suggest?q=rust"],
@@ -69,16 +78,45 @@ describe("redirects", () => {
   });
 });
 
+describe("browser rendering", () => {
+  it("serves the same empty app for every page without fetching content", async () => {
+    const upstream = stubUpstream(null, 500);
+    const shell = await (await get("/top")).text();
+    expect(shell).toContain('<div id="app"></div>');
+    expect(shell).toContain('type="module"');
+    expect(shell).toContain("<noscript>");
+    expect(shell).not.toContain("/render");
+    for (const path of ["/new/2", "/user/pg", "/post/8863", "/search?q=tabs", "/pool"]) {
+      const response = await get(path);
+      expect(response.status, path).toBe(200);
+      expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
+      expect(response.headers.get("cache-control")).toBe("private, no-cache");
+      expect(await response.text(), path).toBe(shell);
+    }
+    expect(upstream).toEqual([]);
+  });
+});
+
 describe("errors", () => {
   it("renders an uncached 404 page for unknown paths", async () => {
-    for (const path of ["/nope", "/post/abc", "/top/99", "/top/2/3", "/user/%E0%A4%A", "/a/b/c"]) {
+    for (const path of [
+      "/nope",
+      "/post/abc",
+      "/top/99",
+      "/top/2/3",
+      "/user/%E0%A4%A",
+      "/render/post/8863",
+      "/render/user/pg",
+      "/render",
+      "/a/b/c",
+    ]) {
       const response = await get(path);
 
       expect(response.status, path).toBe(404);
       expect(response.headers.get("content-type"), path).toBe("text/html; charset=utf-8");
       expect(response.headers.get("cache-control"), path).toBe("no-store");
       expect(response.headers.get(EDGE_CACHE), path).toBe("no-store");
-      expect(await response.text(), path).toContain("<h1>404 — Not found</h1>");
+      expect(await response.text(), path).toContain('<div id="app"></div>');
     }
   });
 
@@ -91,13 +129,13 @@ describe("errors", () => {
 
   it("answers 503 with a retry hint when every provider is down", async () => {
     stubUpstream({ error: "down" }, 500);
-    const response = await get("/top");
+    const response = await get("/api/top");
 
     expect(response.status).toBe(503);
     expect(response.headers.get("retry-after")).toBe("60");
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
-    expect(await response.text()).toContain("<h1>Temporarily unavailable</h1>");
+    expect(await response.json()).toEqual({ error: "Temporarily unavailable" });
   });
 });
 
@@ -119,7 +157,7 @@ describe("static routes", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("text/plain; charset=utf-8");
-    expect(response.headers.get("cache-control")).toBe("public, max-age=86400");
+    expect(response.headers.get("cache-control")).toBe("private, max-age=86400");
     expect(body).toContain("User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n");
     expect(body).toContain("User-agent: GPTBot\nDisallow: /");
     expect(body).toContain("Sitemap: https://superhn.org/sitemap.xml");
@@ -138,6 +176,13 @@ describe("static routes", () => {
   });
 });
 
+async function renderFeed(response: Response) {
+  expect(response.headers.get("content-type")).toMatch(/^application\/json/u);
+  type Args = Parameters<typeof feedContent>;
+  const data = await response.json<{ topic: Args[0]; page: Args[1]; items: Args[2] }>();
+  return feedContent(data.topic, data.page, data.items).value;
+}
+
 describe("feeds", () => {
   const story = {
     comments_count: 12,
@@ -152,29 +197,31 @@ describe("feeds", () => {
     user: "alice",
   };
 
-  it("renders a feed page and lets the edge cache it", async () => {
+  it("serves feed data for browser rendering and private caching", async () => {
     const requested = stubUpstream([story]);
-    const response = await get("/new/2");
-    const body = await response.text();
+    const response = await get("/api/new/2");
+    const body = await renderFeed(response);
 
     expect(response.status).toBe(200);
     expect(requested).toEqual(["https://api.hackerwebapp.com/newest?page=2.json"]);
-    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(response.headers.get("cache-control")).toBe("public, max-age=15");
-    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
-    expect(response.headers.get("server-timing")).toMatch(
-      /^provider;dur=[\d.]+, render;dur=[\d.]+$/u,
-    );
-    expect(body).toContain("<title>New | Super HN</title>");
-    expect(body).toContain('<link rel="canonical" href="https://superhn.org/new/2"');
-    expect(body).toContain('<link rel="apple-touch-icon" href="/apple-touch-icon.png"');
-    expect(body).not.toMatch(/<link[^>]+href="data:/u);
-    expect(body.match(/@font-face/gu)).toHaveLength(2);
-    expect(body).toContain("/fonts/GeistSerif-Regular.woff2");
-    expect(body).toContain("/fonts/GeistMono-Regular.woff2");
+    expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("private, max-age=15");
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
+    expect(response.headers.get("server-timing")).toMatch(/^provider;dur=[\d.]+, api;dur=[\d.]+$/u);
     expect(body).toContain('<span aria-hidden="true" class="feed-index">31</span>');
     expect(body).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(body).toContain('href="/new/3"');
+  });
+
+  it("requests fresh data on each visit that reaches the Worker", async () => {
+    const upstream = stubUpstream([story]);
+    for (const page of ["/api/new", "/api/new"]) {
+      const result = await get(page);
+      expect(result.headers.get("cache-control")).toBe("private, max-age=15");
+      expect(result.headers.get(EDGE_CACHE)).toBe("no-store");
+      await result.json();
+    }
+    expect(upstream).toHaveLength(2);
   });
 
   const frontPage = Array.from({ length: 30 }, (_, index) => {
@@ -188,14 +235,17 @@ describe("feeds", () => {
       <tr><td class="subtext">${index === 2 ? age : stats}</td></tr>`;
   });
 
-  it("reads rankings, scores, ages and comments in one short-cached front page request", async () => {
+  it("reads rankings, scores, ages and comments in one uncached upstream request", async () => {
     const upstream = vi.fn(() => new Response(frontPage.join("")));
     vi.stubGlobal("fetch", upstream);
-    const response = await get("/top");
-    const body = await response.text();
+    const response = await get("/api/top");
+    const body = await renderFeed(response);
     expect(upstream).toHaveBeenCalledTimes(1);
-    expect(upstream).toHaveBeenCalledWith("https://news.ycombinator.com/", expect.anything());
-    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=45");
+    expect(upstream).toHaveBeenCalledWith(
+      "https://news.ycombinator.com/",
+      expect.objectContaining({ cache: "no-store" }),
+    );
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
     const rows = body.split('<article class="feed-item">').slice(1);
     expect(rows).toHaveLength(30);
     expect(rows[0]).toContain('href="https://example.com/news"');
@@ -216,18 +266,16 @@ describe("feeds", () => {
       .mockImplementationOnce(() => new Response(frontPage.slice(0, 29).join("")))
       .mockImplementationOnce(() => Response.json([story]));
     vi.stubGlobal("fetch", upstream);
-    const response = await get("/top");
-    expect(await response.text()).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
+    const response = await get("/api/top");
+    expect(await renderFeed(response)).toContain("A &lt;b&gt;bold&lt;/b&gt; claim");
     expect(upstream.mock.calls[1]?.[0]).toBe("https://api.hackerwebapp.com/news?page=1.json");
   });
 
-  it("keeps the two-minute cache on later Top pages", async () => {
+  it("does not share later Top pages between browsers", async () => {
     const requests = stubUpstream([story]);
-    const response = await get("/top/2");
+    const response = await get("/api/top/2");
     expect(requests).toEqual(["https://api.hackerwebapp.com/news?page=2.json"]);
-    expect(response.headers.get(EDGE_CACHE)).toBe(
-      "public, max-age=120, stale-while-revalidate=300",
-    );
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
   });
 
   it("falls back to the official API without retrying either feed", async () => {
@@ -240,7 +288,7 @@ describe("feeds", () => {
         Response.json({ id: 101, type: "story", by: "alice", time: story.time, title: "Fallback" }),
       );
     vi.stubGlobal("fetch", upstream);
-    const response = await get("/top");
+    const response = await get("/api/top");
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("Fallback");
     expect(upstream).toHaveBeenCalledTimes(4);
@@ -266,16 +314,11 @@ describe("feeds", () => {
     </channel></rss>`),
     );
     vi.stubGlobal("fetch", upstream);
-    const response = await get("/pool");
-    const body = await response.text();
+    const response = await get("/api/pool");
+    const body = await renderFeed(response);
     expect(response.status).toBe(200);
-    expect(response.headers.get(EDGE_CACHE)).toBe(
-      "public, max-age=300, stale-while-revalidate=300",
-    );
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
     expect(upstream).toHaveBeenCalledWith("https://hnrss.org/pool", expect.anything());
-    expect(body).toContain(
-      '<a aria-current="page" class="nav-link selected" data-prefetch href="/pool">Pool</a>',
-    );
     expect(body).toContain('href="https://example.com/"');
     expect(body).toContain('A &amp; B<span class="faint domain"> (example.com)</span>');
     expect(body).toContain('class="story-link" data-prefetch href="/post/101"');
@@ -287,22 +330,22 @@ describe("feeds", () => {
     expect(body).not.toContain("javascript:alert");
     expect(body).not.toContain("Private body");
     expect(body).not.toContain('class="more-link');
-    expect((await get("/pool/2")).status).toBe(404);
+    expect((await get("/api/pool/2")).status).toBe(404);
     expect(upstream).toHaveBeenCalledTimes(1);
   });
 
-  it("temporarily redirects to HN when the Pool feed is unreadable", async () => {
+  it("reports an unreadable Pool feed without redirecting to HTML", async () => {
     vi.stubGlobal("fetch", () => new Response("Sorry."));
-    const response = await get("/pool");
-    expect(response.status).toBe(302);
-    expect(response.headers.get("location")).toBe("https://news.ycombinator.com/pool");
+    const response = await get("/api/pool");
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({ error: "Temporarily unavailable" });
     expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
   });
 
   it("returns 404 for a page past the end of a feed", async () => {
     stubUpstream([]);
 
-    expect((await get("/top/5")).status).toBe(404);
+    expect((await get("/api/top/5")).status).toBe(404);
   });
 });
 
@@ -323,24 +366,33 @@ it("routes a discussion to the requested post and serves escaped code without to
       },
     ],
   });
-  const response = await get("/post/8863");
-  const body = await response.text();
-
+  const response = await get("/api/post/8863");
+  expect(response.headers.get("content-type")).toMatch(/^application\/json/u);
+  const target = await response.json<{ kind: string; post: Post }>();
+  expect(target.kind).toBe("post");
+  const body = postContent(target.post).value;
   expect(response.status).toBe(200);
   expect(requested).toEqual(["https://api.hackerwebapp.com/item/8863"]);
-  expect(response.headers.get(EDGE_CACHE)).toBe(
-    "public, max-age=3600, stale-while-revalidate=86400",
-  );
-  expect(body).toContain("<title>Example | Super HN</title>");
-  expect(body).toContain('<link rel="canonical" href="https://superhn.org/post/8863"');
-  expect(body).toContain('"@type":"DiscussionForumPosting"');
-  expect(body).toMatch(/discussion[.\w-]+\.js/u);
-  expect(body).toContain("content-visibility:auto");
+  expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
   expect(body).toContain('<article class="comment" id="comment-8864">');
   expect(body).toContain("<pre><code>if (a &lt; b) return;</code></pre>");
 });
 
-it("serves the profile and its metadata in the initial HTML", async () => {
+it("returns comment targets as data without redirecting to a document", async () => {
+  vi.stubGlobal("fetch", (input: string) => {
+    if (input.endsWith("/item/101.json"))
+      return Response.json({ type: "comment", id: 101, parent: 100 });
+    if (input.endsWith("/item/100.json")) return Response.json({ type: "story", id: 100 });
+    return Response.json(null, { status: 404 });
+  });
+  const response = await get("/api/post/101");
+  expect(response.status).toBe(200);
+  expect(response.headers.has("location")).toBe(false);
+  expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(await response.json()).toEqual({ kind: "redirect", rootId: 100 });
+});
+
+it("returns profile data for the browser to render", async () => {
   const requested = stubUpstream({
     id: "pg",
     created: "10 years ago",
@@ -348,15 +400,12 @@ it("serves the profile and its metadata in the initial HTML", async () => {
     karma: 1234,
     about: "Profile text",
   });
-  const response = await get("/user/pg");
-  const body = await response.text();
-
+  const response = await get("/api/user/pg");
+  expect(response.headers.get("content-type")).toMatch(/^application\/json/u);
+  const body = userContent(await response.json<User>()).value;
   expect(response.status).toBe(200);
   expect(requested).toEqual(["https://api.hnpwa.com/v0/user/pg.json"]);
-  expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=900, stale-while-revalidate=3600");
-  expect(body).toContain("<title>pg | Super HN</title>");
-  expect(body).toContain('<link rel="canonical" href="https://superhn.org/user/pg"');
-  expect(body).toContain('<meta property="og:type" content="profile"');
+  expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
   expect(body).toContain("<h1>pg</h1>");
   expect(body).toContain("<dd>1234</dd>");
   expect(body).toContain("Profile text");
@@ -364,11 +413,11 @@ it("serves the profile and its metadata in the initial HTML", async () => {
 
 it("returns an uncached 404 when the profile is missing", async () => {
   stubUpstream(null, 404);
-  const response = await get("/user/missing");
+  const response = await get("/api/user/missing");
 
   expect(response.status).toBe(404);
   expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
-  expect(await response.text()).toContain("<h1>404 — Not found</h1>");
+  expect(await response.json()).toEqual({ error: "Not found" });
 });
 
 describe("search", () => {
@@ -383,25 +432,29 @@ describe("search", () => {
     url: "https://example.com/tabs",
   };
 
-  it("renders the results page from its URL and loads its script", async () => {
+  it("returns search data for client-side highlighting", async () => {
     const requested = stubUpstream({ hits: [hit], nbHits: 1, nbPages: 1 });
-    const response = await get("/search?q=tabs&sort=date");
-    const body = await response.text();
+    const response = await get("/api/search?q=tabs&sort=date");
+    const body = searchContent(
+      { query: "tabs", sort: "date", page: 1, range: "all" },
+      await response.json<SearchResults>(),
+    ).value;
 
     expect(response.status).toBe(200);
     expect(requested).toHaveLength(1);
     expect(requested[0]).toContain("/search_by_date?query=tabs&");
     expect(requested[0]).toContain("hitsPerPage=30");
-    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
-    expect(body).toContain("<title>Search: tabs | Super HN</title>");
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
     expect(body).toContain("Tabs <mark>&lt;vs&gt;</mark> spaces");
-    expect(body).toMatch(/<script src="[^"]*search[^"]*\.js" type="module"><\/script>/u);
   });
 
-  it("answers the palette with a cacheable fragment of the first stories", async () => {
+  it("answers the palette with a private JSON response of the first stories", async () => {
     const requested = stubUpstream({ hits: [hit], nbHits: 1234, nbPages: 155 });
-    const response = await get("/search/suggest?q=tabs&range=week&sort=date&page=3");
-    const body = await response.text();
+    const response = await get("/api/search/suggest?q=tabs&range=week&sort=date&page=3");
+    const body = paletteResults(
+      { query: "tabs", sort: "relevance", page: 1, range: "week" },
+      await response.json<SearchResults>(),
+    );
 
     expect(response.status).toBe(200);
     expect(requested).toHaveLength(1);
@@ -409,9 +462,9 @@ describe("search", () => {
     expect(requested[0]).toContain("/search?query=tabs&");
     expect(requested[0]).toContain("hitsPerPage=8&page=0&");
     expect(requested[0]).toContain("numericFilters=created_at_i%3E");
-    expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
-    expect(response.headers.get("cache-control")).toBe("public, max-age=60");
-    expect(response.headers.get(EDGE_CACHE)).toBe("public, max-age=60, stale-while-revalidate=300");
+    expect(response.headers.get("content-type")).toBe("application/json; charset=utf-8");
+    expect(response.headers.get("cache-control")).toBe("private, max-age=60");
+    expect(response.headers.get(EDGE_CACHE)).toBe("no-store");
     expect(response.headers.get("x-robots-tag")).toBe("noindex");
     expect(body.startsWith('<div data-status="1,234 results">')).toBe(true);
     expect(body).not.toContain("<html");
@@ -425,18 +478,18 @@ describe("search", () => {
 
   it("answers a query too short to search without asking upstream", async () => {
     const requested = stubUpstream({ error: "unexpected" }, 500);
-    const response = await get("/search/suggest?q=t");
+    const response = await get("/api/search/suggest?q=t");
 
     expect(response.status).toBe(200);
     expect(requested).toEqual([]);
-    expect(await response.text()).toMatch(/^<div data-status="No results">\s*<\/div>$/u);
+    expect(await response.json()).toEqual({ items: [], totalHits: 0, totalPages: 0 });
   });
 
   it("answers 503 when the search provider is down", async () => {
     stubUpstream({ error: "down" }, 500);
 
     for (const path of ["/search?q=tabs", "/search/suggest?q=tabs"]) {
-      const response = await get(path);
+      const response = await get("/api" + path);
 
       expect(response.status, path).toBe(503);
       expect(response.headers.get("cache-control"), path).toBe("no-store");

@@ -1,138 +1,81 @@
-// Search as you type. Loaded by /search (src/routes/search.ts), which works without it.
-// Results are fetched as the same server-rendered page and swapped in below the form, so the
-// input keeps its focus and caret while typing.
+import { readSearchParams, searchHref } from "~/lib/search";
+import { SITE_NAME, SITE_URL } from "~/lib/site";
+import { notFoundPage, unavailablePage } from "~/views/message";
+import { searchContent } from "~/views/search";
+import { loadData } from "./data";
 
-const DEBOUNCE_MS = 300;
-const FORM = "form[data-search-form]";
+export function setupSearch(main) {
+  const canonical = document.createElement("link");
+  canonical.rel = "canonical";
+  canonical.href = SITE_URL + "/search";
+  document.head.append(canonical);
 
-/** @type {ReturnType<typeof setTimeout> | undefined} */
-let timer;
-/** @type {AbortController | undefined} */
-let pending;
+  const robots = document.createElement("meta");
+  robots.name = "robots";
+  document.head.append(robots);
+  let timer;
+  let pending;
 
-/** @param {EventTarget | null} target */
-const searchForm = (target) =>
-  target instanceof Element ? /** @type {HTMLFormElement | null} */ (target.closest(FORM)) : null;
-
-/**
- * Mirror searchHref(): drop defaults so equal searches share one cached page.
- * @param {HTMLFormElement} form
- */
-function searchUrl(form) {
-  const data = new FormData(form);
-  /** @param {string} name @param {string} fallback */
-  const field = (name, fallback) => {
-    const value = data.get(name);
-    return typeof value === "string" ? value : fallback;
-  };
-  const params = new URLSearchParams();
-  const query = field("q", "").trim();
-  const range = field("range", "all");
-  const sort = field("sort", "relevance");
-  if (query.length > 0) params.set("q", query);
-  if (sort !== "relevance") params.set("sort", sort);
-  if (range !== "all") params.set("range", range);
-  const search = params.toString();
-
-  return search.length > 0 ? `/search?${search}` : "/search";
-}
-
-/**
- * Replace everything after the form with the results from another search page.
- * @param {Document} next
- * @param {boolean} syncForm Also copy the form's values, for Back and Forward.
- */
-function swap(next, syncForm) {
-  const form = document.querySelector(FORM);
-  const nextForm = next.querySelector(FORM);
-  if (!(form instanceof HTMLFormElement) || !(nextForm instanceof HTMLFormElement)) return false;
-
-  if (syncForm) {
-    for (const control of nextForm.elements) {
-      const current = form.elements.namedItem(control.getAttribute("name") ?? "");
-      const isField = current instanceof HTMLInputElement || current instanceof HTMLSelectElement;
-      // Never rewrite the field being typed in.
-      if (isField && current !== document.activeElement && "value" in control) {
-        current.value = String(control.value);
+  async function show(syncForm) {
+    pending?.abort();
+    const controller = new AbortController();
+    pending = controller;
+    const params = readSearchParams(new URL(location.href));
+    robots.content = location.search ? "noindex, follow" : "index, follow";
+    if (!params) {
+      main.innerHTML = notFoundPage().value;
+      return;
+    }
+    document.title = `Search${params.query ? ": " + params.query : ""} | ${SITE_NAME}`;
+    document.querySelector('meta[property="og:title"]').content = document.title;
+    try {
+      const results = await loadData(searchHref(params), controller.signal);
+      if (controller.signal.aborted) return;
+      const template = document.createElement("template");
+      template.innerHTML = searchContent(params, results).value;
+      const form = main.querySelector("form");
+      if (form && !syncForm) {
+        // Preserve the live input, focus and caret while replacing the results.
+        while (form.nextSibling) form.nextSibling.remove();
+        const next = template.content.querySelector("form");
+        while (next.nextSibling) form.after(next.parentElement.lastChild);
+      } else {
+        main.replaceChildren(template.content);
       }
+    } catch {
+      if (!controller.signal.aborted) main.innerHTML = unavailablePage().value;
     }
   }
-  while (form.nextSibling !== null) form.nextSibling.remove();
-  const results = [];
-  for (let node = nextForm.nextSibling; node !== null; node = node.nextSibling) results.push(node);
-  form.after(...results);
-  document.title = next.title;
 
-  return true;
-}
-
-/**
- * Show the results at `href` in place. Resolves to false when that was not possible.
- * @param {string} href
- * @param {boolean} syncForm
- */
-async function show(href, syncForm) {
-  pending?.abort();
-  pending = new AbortController();
-  const response = await fetch(href, { headers: { accept: "text/html" }, signal: pending.signal });
-  if (!response.ok) return false;
-  const next = new DOMParser().parseFromString(await response.text(), "text/html");
-  if (!document.startViewTransition) return swap(next, syncForm);
-
-  let swapped = false;
-  await document.startViewTransition(() => {
-    swapped = swap(next, syncForm);
-  }).updateCallbackDone;
-
-  return swapped;
-}
-
-/** @param {unknown} error */
-const isAbort = (error) => error instanceof DOMException && error.name === "AbortError";
-
-/**
- * @param {HTMLFormElement} form
- * @param {"push" | "replace"} history
- */
-async function search(form, history) {
-  clearTimeout(timer);
-  const href = searchUrl(form);
-  if (href === `${location.pathname}${location.search}`) return;
-  try {
-    // Errors and unexpected pages fall back to a normal navigation.
-    if (!(await show(href, false))) return location.assign(href);
-  } catch (error) {
-    return isAbort(error) ? undefined : location.assign(href);
+  function search(form, push) {
+    clearTimeout(timer);
+    const data = new FormData(form);
+    const href = searchHref({
+      query: data.get("q").trim(),
+      range: data.get("range"),
+      sort: data.get("sort"),
+    });
+    if (push && href !== location.pathname + location.search) history.pushState(null, "", href);
+    else history.replaceState(null, "", href);
+    void show(false);
   }
-  if (history === "push") window.history.pushState(null, "", href);
-  else window.history.replaceState(null, "", href);
+
+  main.addEventListener("input", (event) => {
+    if (!(event.target instanceof HTMLInputElement)) return;
+    clearTimeout(timer);
+    pending?.abort();
+    timer = setTimeout(() => search(event.target.form, false), 300);
+  });
+  main.addEventListener("change", (event) => {
+    if (event.target instanceof HTMLSelectElement) search(event.target.form, true);
+  });
+  main.addEventListener("submit", (event) => {
+    event.preventDefault();
+    search(event.target, true);
+  });
+  window.addEventListener("popstate", () => {
+    clearTimeout(timer);
+    void show(true);
+  });
+  return show(true);
 }
-
-// Search as you type; replace history so Back leaves search instead of replaying keystrokes.
-document.addEventListener("input", (event) => {
-  const form = searchForm(event.target);
-  if (form === null || !(event.target instanceof HTMLInputElement)) return;
-  clearTimeout(timer);
-  timer = setTimeout(() => void search(form, "replace"), DEBOUNCE_MS);
-});
-
-document.addEventListener("change", (event) => {
-  const form = searchForm(event.target);
-  if (form !== null && event.target instanceof HTMLSelectElement) void search(form, "push");
-});
-
-document.addEventListener("submit", (event) => {
-  const form = searchForm(event.target);
-  if (form === null) return;
-  event.preventDefault();
-  void search(form, "push");
-});
-
-// Back and Forward between searches made on this page: render the entry's URL again.
-window.addEventListener("popstate", () => {
-  clearTimeout(timer);
-  show(location.href, true).then(
-    (shown) => shown || location.reload(),
-    (error) => isAbort(error) || location.reload(),
-  );
-});

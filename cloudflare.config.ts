@@ -22,9 +22,7 @@ export default defineConfig({
     },
     env: { ASSETS: bindings.assets() },
     workersDev: true,
-    cache: {
-      enabled: true,
-    },
+    cache: { enabled: false },
     observability: {
       enabled: true,
       headSamplingRate: 0.1,

@@ -4,7 +4,6 @@ import { formatAge, getDomain } from "./format";
 import type { RequestBudget } from "./budget";
 
 const ALGOLIA_API = "https://hn.algolia.com/api/v1";
-const POST_CACHE_SECONDS = 60;
 const POST_TIMEOUT_MS = 5_000;
 
 interface ParsedComment {
@@ -101,7 +100,6 @@ export function parseAlgoliaPost(value: unknown): Post | null {
 
 export function getAlgoliaPost(postId: number, budget: RequestBudget, signal?: AbortSignal) {
   return fetchJson(`${ALGOLIA_API}/items/${postId}`, parseAlgoliaPost, {
-    cacheTtlSeconds: POST_CACHE_SECONDS,
     budget,
     operation: "post",
     provider: "algolia",

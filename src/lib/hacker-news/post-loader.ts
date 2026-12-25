@@ -194,8 +194,7 @@ async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal
     return aggregated;
   }
 
-  // Neither bulk provider may turn an unverified empty tree into a cacheable
-  // success. Throw so last-known-good data can be used during a provider outage.
+  // An unverified empty tree is an outage, not an empty discussion.
   if (root === null && (aggregated !== null || secondary !== null)) {
     report("empty-unverified", "none");
     throw new PostUnavailableError("An empty comment tree could not be verified");

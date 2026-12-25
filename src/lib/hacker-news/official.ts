@@ -18,9 +18,6 @@ import { loadDescendants } from "./tree";
 const OFFICIAL_API = "https://hacker-news.firebaseio.com/v0";
 const ITEMS_PER_PAGE = 30;
 const ITEM_BATCH_SIZE = 30;
-const FEED_CACHE_SECONDS = 30;
-const ITEM_CACHE_SECONDS = 15;
-const USER_CACHE_SECONDS = 3_600;
 
 const FEED_NAMES: Readonly<Record<string, string>> = {
   ask: "askstories",
@@ -35,7 +32,6 @@ function nowSeconds() {
 
 async function getOfficialItem(itemId: number, budget: RequestBudget, signal?: AbortSignal) {
   return fetchJson(`${OFFICIAL_API}/item/${itemId}.json`, parseOfficialItem, {
-    cacheTtlSeconds: ITEM_CACHE_SECONDS,
     budget,
     operation: "item",
     signal,
@@ -48,7 +44,6 @@ async function getOfficialFeedIds(topic: string, budget: RequestBudget) {
   if (feed === undefined) return null;
 
   return fetchJson(`${OFFICIAL_API}/${feed}.json`, parseNumberArray, {
-    cacheTtlSeconds: FEED_CACHE_SECONDS,
     budget,
     operation: "feed-ids",
     provider: "official",
@@ -130,7 +125,6 @@ async function getUser(userName: string, budget: RequestBudget): Promise<User | 
     `${OFFICIAL_API}/user/${encodeURIComponent(userName)}.json`,
     parseOfficialUser,
     {
-      cacheTtlSeconds: USER_CACHE_SECONDS,
       budget,
       operation: "user",
       provider: "official",
@@ -150,7 +144,6 @@ export async function getOfficialItemReference(
 
 export function getOfficialBestStoryIds(budget: RequestBudget) {
   return fetchJson(`${OFFICIAL_API}/beststories.json`, parseNumberArray, {
-    cacheTtlSeconds: FEED_CACHE_SECONDS,
     budget,
     operation: "best-story-ids",
     provider: "official",

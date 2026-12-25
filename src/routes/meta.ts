@@ -1,6 +1,5 @@
 import icon192 from "~/assets/icon-192.png?url";
 import icon512 from "~/assets/icon-512.png?url";
-import { SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
 import { getBestStoryIds } from "~/lib/data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
@@ -31,8 +30,7 @@ const BLOCKED_AI_CRAWLERS = [
 
 /** These only change with a deploy, so browsers may keep them for a day too. */
 const STATIC_OPTIONS = {
-  cache: STATIC_CACHE,
-  headers: { "cache-control": `public, max-age=${STATIC_CACHE.maxAge}` },
+  headers: { "cache-control": "private, max-age=86400" },
 };
 
 /**
@@ -90,5 +88,7 @@ export async function sitemapRoute() {
     .join("");
   const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
-  return textResponse(body, "application/xml; charset=utf-8", { cache: SITEMAP_CACHE });
+  return textResponse(body, "application/xml; charset=utf-8", {
+    headers: { "cache-control": "private, max-age=3600" },
+  });
 }

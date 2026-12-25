@@ -204,23 +204,16 @@ describe("paletteResults", () => {
 });
 
 describe("layout", () => {
-  it("builds the document around the content", () => {
-    const output = layout({ path: "/ask", title: "Ask" }, "a < b");
-
-    expect(output.startsWith("<!doctype html>")).toBe(true);
-    expect(output).toContain("<title>Ask | Super HN</title>");
-    expect(output).toContain('<link rel="canonical" href="https://superhn.org/ask"');
+  it("builds the browser layout with the selected topic and a loading state", () => {
+    const output = layout("/ask");
     expect(output).toContain(
       '<a aria-current="page" class="nav-link selected" data-prefetch href="/ask">',
     );
-    expect(output).toContain('<main id="content">a &lt; b</main>');
-    expect(output).not.toContain('name="robots"');
+    expect(output).toContain('<main id="content">');
+    expect(output).toContain('role="status">Loading…');
   });
-
-  it("puts the search palette, its script, and a link that works without it on every page", () => {
-    const output = layout({ path: "/ask" }, "");
-
-    expect(output).toMatch(/<script src="[^"]*palette[^"]*\.js" type="module"><\/script>/u);
+  it("includes the search palette on every page", () => {
+    const output = layout("/ask");
     expect(output).toContain(
       '<a aria-label="Search Hacker News" class="icon-link search-trigger" href="/search"',
     );
@@ -235,14 +228,8 @@ describe("layout", () => {
   });
 
   it("marks the search link as current on the search page", () => {
-    expect(layout({ path: "/search" }, "")).toContain(
+    expect(layout("/search")).toContain(
       '<a aria-current="page" aria-label="Search Hacker News" class="icon-link search-trigger"',
     );
-  });
-
-  it("keeps structured data from closing its script element", () => {
-    const output = layout({ path: "/", structuredData: { name: "</script><b>" } }, "");
-
-    expect(output).toContain('{"name":"\\u003c/script>\\u003cb>"}');
   });
 });

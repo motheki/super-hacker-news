@@ -32,7 +32,6 @@ export interface UpstreamMetric {
 
 interface FetchOptions {
   readonly budget?: RequestBudget;
-  readonly cacheTtlSeconds?: number;
   readonly fetcher?: Fetcher;
   readonly operation: string;
   readonly provider: string;
@@ -41,13 +40,6 @@ interface FetchOptions {
   readonly sleep?: Sleep;
   readonly timeoutMs?: number;
   readonly signal?: AbortSignal;
-}
-
-interface CloudflareRequestInit extends RequestInit {
-  readonly cf?: {
-    readonly cacheEverything: boolean;
-    readonly cacheTtlByStatus: Readonly<Record<string, number>>;
-  };
 }
 
 const HTTP_NOT_FOUND = 404;
@@ -213,21 +205,6 @@ async function fetchUpstream<Body, T>(
   const sleep = options.sleep ?? wait;
   const timeoutMs = options.timeoutMs ?? REQUEST_TIMEOUT_MS;
   const attempts = retryCount + 1;
-  const requestInit: CloudflareRequestInit = {
-    headers: { accept },
-    ...(options.cacheTtlSeconds === undefined
-      ? {}
-      : {
-          cf: {
-            cacheEverything: true,
-            cacheTtlByStatus: {
-              "200-299": options.cacheTtlSeconds,
-              "300-599": -1,
-            },
-          },
-        }),
-  };
-
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     const start = performance.now();
     let response: Response;
@@ -237,7 +214,8 @@ async function fetchUpstream<Body, T>(
       options.budget?.take();
       const timeout = AbortSignal.timeout(timeoutMs);
       response = await fetcher(url, {
-        ...requestInit,
+        headers: { accept },
+        cache: "no-store",
         signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
       });
     } catch (error) {

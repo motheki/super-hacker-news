@@ -3,7 +3,6 @@ import { formatAge, getDomain } from "~/lib/hacker-news/format";
 import type { TopicItem } from "~/lib/topic";
 
 const ALGOLIA_API = "https://hn.algolia.com/api/v1";
-const SEARCH_CACHE_SECONDS = 60;
 const SEARCH_TIMEOUT_MS = 4_000;
 // Algolia stops paginating after 1,000 hits.
 const MAX_HITS = 1_000;
@@ -217,7 +216,7 @@ export function parseSearchResponse(value: unknown, now: number): SearchResults 
   };
 }
 
-/** Build the Algolia request; `now` is rounded so range filters share an upstream cache entry. */
+/** Build the Algolia request from the selected time range and query. */
 export function buildSearchUrl(params: SearchParams, now: number, hitsPerPage = HITS_PER_PAGE) {
   const parsed = parseAdvancedQuery(params.query);
   const endpoint = params.sort === "date" ? "search_by_date" : "search";
@@ -234,7 +233,7 @@ export function buildSearchUrl(params: SearchParams, now: number, hitsPerPage = 
   const filters = [...parsed.numericFilters];
   const range = SEARCH_RANGES.find((item) => item.value === params.range);
   if (range !== undefined && range.seconds > 0) {
-    const since = Math.floor((now - range.seconds) / SEARCH_CACHE_SECONDS) * SEARCH_CACHE_SECONDS;
+    const since = now - range.seconds;
     filters.unshift(`created_at_i>${since}`);
   }
   if (filters.length > 0) search.set("numericFilters", filters.join(","));
@@ -247,7 +246,6 @@ export function searchStories(params: SearchParams, hitsPerPage = HITS_PER_PAGE)
   const url = buildSearchUrl(params, now, hitsPerPage);
 
   return fetchJson(url, (value) => parseSearchResponse(value, now), {
-    cacheTtlSeconds: SEARCH_CACHE_SECONDS,
     operation: "search",
     provider: "algolia",
     timeoutMs: SEARCH_TIMEOUT_MS,
