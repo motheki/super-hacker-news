@@ -1,11 +1,14 @@
+import { getFeedCache } from "~/lib/cache";
 import { DataUnavailableError, getTopicItems } from "~/lib/data";
 import { parsePage } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
 import { TOPICS } from "~/lib/topic";
-import { jsonResponse, notFound, unavailable } from "~/routes/respond";
+import { htmlResponse, notFound, unavailable } from "~/routes/respond";
+import { layout } from "~/views/layout";
+import { feedContent } from "~/views/feed";
 
-/** `/api/:topicName` and `/api/:topicName/:page`. `pageParam` is the path after the topic, if any. */
-export async function feedRoute(topicName: string, pageParam: string | undefined) {
+/** `/:topicName` and `/:topicName/:page`. `pageParam` is the path after the topic, if any. */
+export async function feedRoute(url: URL, topicName: string, pageParam: string | undefined) {
   const topic = TOPICS.find((item) => item.name === topicName);
   const page = parsePage(pageParam);
   if (topic === undefined || page === null) return notFound();
@@ -23,5 +26,14 @@ export async function feedRoute(topicName: string, pageParam: string | undefined
   }
   if (items === null || (page > 1 && items.length === 0)) return notFound(headers);
 
-  return jsonResponse({ topic, page, items }, { headers });
+  const body = layout(
+    {
+      canonical: `/${topic.name}${page > 1 ? `/${page}` : ""}`,
+      path: url.pathname,
+      ...(topic.name === "top" ? {} : { title: topic.title }),
+    },
+    feedContent(topic, page, items),
+  );
+
+  return htmlResponse(body, { cache: getFeedCache(topic.name, page), headers });
 }

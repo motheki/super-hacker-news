@@ -46,6 +46,7 @@ export async function fetchPool(budget: RequestBudget) {
   const items = await fetchXml("https://hnrss.org/pool", parsePool, {
     budget,
     operation: "pool",
+    retryCount: 0,
     provider: "hnrss",
   });
   if (!items) throw new Error("No readable Pool stories");

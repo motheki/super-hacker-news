@@ -1,7 +1,15 @@
+import searchScript from "~/client/search.js?url";
+import { SEARCH_CACHE } from "~/lib/cache";
 import { readSearchParams, searchStories } from "~/lib/search";
+import { rawTextElement } from "~/lib/template";
 import { addServerTiming } from "~/lib/timing";
-import { jsonResponse, notFound, unavailable } from "~/routes/respond";
+import { htmlResponse, notFound, unavailable } from "~/routes/respond";
+import { layout } from "~/views/layout";
+import { searchContent } from "~/views/search";
 
+const SEARCH_SCRIPT = rawTextElement("script", "", { src: searchScript, type: "module" });
+
+/** `/search`. The page renders from its URL, so it works without JavaScript. */
 export async function searchRoute(url: URL) {
   const params = readSearchParams(url);
   if (params === null) return notFound();
@@ -18,5 +26,18 @@ export async function searchRoute(url: URL) {
   }
   if (results === null) return unavailable();
 
-  return jsonResponse(results, { headers });
+  const { query } = params;
+  const body = layout(
+    {
+      canonical: "/search",
+      description: "Search Hacker News stories.",
+      head: SEARCH_SCRIPT,
+      noindex: url.search.length > 0,
+      path: url.pathname,
+      title: query.length > 0 ? `Search: ${query}` : "Search",
+    },
+    searchContent(params, results),
+  );
+
+  return htmlResponse(body, { cache: SEARCH_CACHE, headers });
 }

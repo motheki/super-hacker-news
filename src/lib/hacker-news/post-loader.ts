@@ -3,9 +3,9 @@ import type { Post } from "~/lib/post";
 import type { BudgetSnapshot } from "./budget";
 import type { OfficialItem } from "./codec";
 
-const FALLBACK_DELAY_MS = 900;
+const FALLBACK_DELAY_MS = 500;
 
-type PostProvider = "algolia" | "hackerwebapp" | "none" | "official";
+type PostProvider = "algolia" | "hnpwa" | "none" | "official";
 type SelectionReason =
   | "all-unavailable"
   | "budget-exhausted"
@@ -107,7 +107,7 @@ async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal
   const initial = first?.status === "fulfilled" ? first.value : null;
   if (initial !== null && initial.comments.length > 0) {
     aggregatedCount = initial.comments_count;
-    report("primary", "hackerwebapp");
+    report("primary", "hnpwa");
     return initial;
   }
 
@@ -164,7 +164,7 @@ async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal
     const winner = await Promise.race([primary, fallback]);
     if ("status" in winner && winner.status === "fulfilled" && winner.value?.comments.length) {
       aggregatedCount = winner.value.comments_count;
-      report("primary", "hackerwebapp");
+      report("primary", "hnpwa");
       return winner.value;
     }
   }
@@ -176,7 +176,7 @@ async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal
   }
   if (result.kind === "empty") {
     aggregatedCount = result.post.comments_count;
-    report("verified-empty", "hackerwebapp");
+    report("verified-empty", "hnpwa");
     return result.post;
   }
   if (result.kind === "secondary") {
@@ -190,7 +190,7 @@ async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal
   const aggregated = aggregatedResult.status === "fulfilled" ? aggregatedResult.value : null;
   aggregatedCount = aggregated?.comments_count ?? null;
   if (aggregated !== null && (aggregated.comments.length > 0 || verifiedEmpty)) {
-    report(aggregated.comments.length > 0 ? "primary" : "verified-empty", "hackerwebapp");
+    report(aggregated.comments.length > 0 ? "primary" : "verified-empty", "hnpwa");
     return aggregated;
   }
 

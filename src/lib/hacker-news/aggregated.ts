@@ -19,10 +19,10 @@ function getTopics(topic: string, page: number, budget: RequestBudget) {
 }
 
 function getPost(postId: number, budget: RequestBudget, signal?: AbortSignal) {
-  return fetchJson(`${HACKER_WEB_APP}/item/${postId}`, parseAggregatedPost, {
+  return fetchJson(`${HNPWA}/item/${postId}.json`, parseAggregatedPost, {
     budget,
     operation: "post",
-    provider: "hackerwebapp",
+    provider: "hnpwa",
     retryCount: 0,
     timeoutMs: POST_TIMEOUT_MS,
     signal,
