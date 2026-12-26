@@ -72,13 +72,14 @@ export function parseSubmission(row: Row): TopicItem | null {
   };
 }
 
-export function fetchFrontPage(topic: string, budget: RequestBudget) {
+export function fetchFrontPage(topic: string, budget: RequestBudget, signal?: AbortSignal) {
   const path = topic === "news" ? "" : topic;
   return fetchHtml(`https://news.ycombinator.com/${path}`, parseFrontPage, {
     budget,
     operation: "feed",
     provider: "hn",
     retryCount: 0,
-    timeoutMs: 800,
+    timeoutMs: topic === "pool" ? 3_800 : 800,
+    signal,
   });
 }

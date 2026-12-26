@@ -1,6 +1,7 @@
 import favicon32Dark from "~/assets/favicon-32-dark.png?url";
 import favicon32 from "~/assets/favicon-32.png?url";
 import socialImage from "~/assets/super-hn-social.png?url";
+import navigationScript from "~/client/navigation.js?url";
 import paletteScript from "~/client/palette.js?url";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, rawTextElement } from "~/lib/template";
@@ -23,25 +24,7 @@ export interface PageOptions {
   readonly title?: string;
 }
 
-// Give deliberate hovers a head start on feeds and discussions. Keep profile
-// requests tied to a press, especially in long threads with many author links.
-// https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API
-const SPECULATION_RULES = rawTextElement(
-  "script",
-  JSON.stringify({
-    prefetch: [
-      {
-        eagerness: "moderate",
-        where: { selector_matches: 'a[data-prefetch]:not([href^="/user/"])' },
-      },
-      {
-        eagerness: "conservative",
-        where: { selector_matches: 'a[data-prefetch][href^="/user/"]' },
-      },
-    ],
-  }),
-  { type: "speculationrules" },
-);
+const NAVIGATION_SCRIPT = rawTextElement("script", "", { src: navigationScript, type: "module" });
 
 // Loaded from its own cached file, since every page uses it. Module scripts never block rendering.
 const PALETTE_SCRIPT = rawTextElement("script", "", { src: paletteScript, type: "module" });
@@ -120,7 +103,7 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
-        ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
+        ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${NAVIGATION_SCRIPT}
         ${PALETTE_SCRIPT} ${head}
       </head>
       <body>

@@ -4,6 +4,7 @@ import { parsePostId } from "~/lib/route";
 import type { TopicItem } from "~/lib/topic";
 import type { RequestBudget } from "./budget";
 import { fetchXml } from "./client";
+import { fetchFrontPage } from "./front-page";
 import { formatAge, getDomain } from "./format";
 
 // HN's API omits Pool. HNRSS publishes the current selection as a single RSS feed.
@@ -42,13 +43,40 @@ function parsePool(xml: string) {
   return items.length > 0 ? items : null;
 }
 
-export async function fetchPool(budget: RequestBudget) {
+async function fetchPoolRss(budget: RequestBudget, signal: AbortSignal) {
   const items = await fetchXml("https://hnrss.org/pool", parsePool, {
     budget,
     operation: "pool",
+    signal,
     retryCount: 0,
     provider: "hnrss",
   });
   if (!items) throw new Error("No readable Pool stories");
   return items;
+}
+
+// Pool has no official API fallback. Keep the public page in flight while
+// HNRSS is loading instead of aborting it at the first sign of latency.
+export async function fetchPool(budget: RequestBudget) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer: ReturnType<typeof setTimeout>;
+  const delay = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), 800);
+  });
+  const page = fetchFrontPage("pool", budget, signal).then((items) => {
+    if (!items) throw new Error("Incomplete Pool page");
+    return { items, provider: "hn" };
+  });
+  try {
+    const first = await Promise.race([page.catch(() => null), delay]);
+    if (first) return first;
+    return await Promise.any([
+      page,
+      fetchPoolRss(budget, signal).then((items) => ({ items, provider: "hnrss" })),
+    ]);
+  } finally {
+    clearTimeout(timer!);
+    controller.abort();
+  }
 }
