@@ -23,12 +23,22 @@ export interface PageOptions {
   readonly title?: string;
 }
 
-// Prefetch marked links when a press begins, so the response is ready on release.
+// Give deliberate hovers a head start on feeds and discussions. Keep profile
+// requests tied to a press, especially in long threads with many author links.
 // https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API
 const SPECULATION_RULES = rawTextElement(
   "script",
   JSON.stringify({
-    prefetch: [{ eagerness: "conservative", where: { selector_matches: "a[data-prefetch]" } }],
+    prefetch: [
+      {
+        eagerness: "moderate",
+        where: { selector_matches: 'a[data-prefetch]:not([href^="/user/"])' },
+      },
+      {
+        eagerness: "conservative",
+        where: { selector_matches: 'a[data-prefetch][href^="/user/"]' },
+      },
+    ],
   }),
   { type: "speculationrules" },
 );

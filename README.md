@@ -104,7 +104,7 @@ All comments are in the HTML. The browser can skip layout of offscreen top-level
 
 The theme and inline styles precede page metadata. The toolbar reserves space for the platform-specific keyboard shortcut before the palette module loads.
 
-Internal links marked `data-prefetch` are prefetched when a press begins, through a [speculation rule](https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API) in the document head. Browsers without support load the page on navigation as usual.
+The [speculation rules](https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API) in the document head let supporting browsers prefetch marked feeds and discussions on signs of intent, such as a sustained hover. Profile links wait for a press, so moving over authors in a long thread does not request their pages. Browsers without support load the page on navigation as usual.
 
 ## Attribution and license
 
