@@ -2,7 +2,6 @@ import favicon32Dark from "~/assets/favicon-32-dark.png?url";
 import favicon32 from "~/assets/favicon-32.png?url";
 import socialImage from "~/assets/super-hn-social.png?url";
 import paletteScript from "~/client/palette.js?url";
-import transitions from "~/client/transitions.js?raw";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, rawTextElement } from "~/lib/template";
 import fontStyles from "~/styles/fonts.css?inline";
@@ -33,9 +32,6 @@ const SPECULATION_RULES = rawTextElement(
   }),
   { type: "speculationrules" },
 );
-
-// Register pagereveal before the first paint, even on a cold navigation.
-const TRANSITIONS = rawTextElement("script", transitions);
 
 // Loaded from its own cached file, since every page uses it. Module scripts never block rendering.
 const PALETTE_SCRIPT = rawTextElement("script", "", { src: paletteScript, type: "module" });
@@ -114,8 +110,7 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
-        ${rawTextElement("style", fontStyles + globalStyles)} ${TRANSITIONS} ${PALETTE_SCRIPT}
-        ${head}
+        ${rawTextElement("style", fontStyles + globalStyles)} ${PALETTE_SCRIPT} ${head}
       </head>
       <body>
         <a class="skip-link" href="#content">Skip to content</a>

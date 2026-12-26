@@ -6,7 +6,6 @@
   --line: #e4e1db;
   --surface: #f4f2ee;
   --accent: #bc5000;
-  --source: #1066a4;
   --selection: color-mix(in srgb, var(--accent) 16%, var(--canvas));
   --scrim: rgb(10 15 22 / 36%);
   --corner-radius: 0.625rem;
@@ -24,7 +23,6 @@
     --line: #313135;
     --surface: #28282c;
     --accent: #ffac46;
-    --source: #52aff5;
     --scrim: rgb(0 0 0 / 64%);
     color-scheme: dark;
   }
@@ -48,56 +46,6 @@ html {
 @media (hover: hover) {
   html:has(.palette[open]) {
     overflow: hidden;
-  }
-}
-
-/* The browser owns navigation and history. Only the selected headline and
-   active topic move between documents, independent of the page's scroll height. */
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-
-  .site-header {
-    view-transition-name: header;
-  }
-
-  .topic-indicator {
-    view-transition-name: topic;
-  }
-
-  ::view-transition-group(root) {
-    animation: none;
-  }
-
-  ::view-transition-group(header) {
-    z-index: 1;
-    animation: none;
-  }
-
-  ::view-transition-group(topic) {
-    z-index: 2;
-  }
-
-  ::view-transition-group(topic),
-  ::view-transition-group(headline) {
-    animation-duration: 180ms;
-    animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-  }
-
-  ::view-transition-old(header) {
-    animation: none;
-    opacity: 0;
-  }
-
-  ::view-transition-new(header) {
-    animation: none;
-    mix-blend-mode: normal;
-  }
-
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation-duration: 130ms;
   }
 }
 
@@ -362,7 +310,7 @@ svg.icon-stroke {
 }
 
 .domain {
-  color: var(--source);
+  color: var(--accent);
 }
 
 .story-author {

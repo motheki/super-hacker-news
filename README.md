@@ -14,7 +14,7 @@ Each ranked story follows the same scan order in the feed and full search result
 
 - Headlines wrap at a consistent size. Long domains can shorten on phones so the author stays visible. Text posts link directly to the discussion. Job listings show only the age in the last row and keep the bubble as a link to the Hacker News item.
 - The outlined bubble has a 44-pixel target at default text size. Its accessible name includes the count and title so readers navigating by links can distinguish threads. On small phones the last row extends underneath the bubble to fit all three values.
-- The interface and prose use [Geist Serif](https://vercel.com/font). Pages preload it because it appears in the first screen of every view. Both Geist fonts are self-hosted in `public/fonts/`. Geist Mono loads on demand. The background follows the device theme and is pure black in dark mode. Blue identifies the source and orange highlights the active topic and discussion action.
+- The interface and prose use [Geist Serif](https://vercel.com/font). Pages preload it because it appears in the first screen of every view. Both Geist fonts are self-hosted in `public/fonts/`. Geist Mono loads on demand. The background follows the device theme and is pure black in dark mode. Orange highlights the source, active topic and discussion action in both themes.
 
 Code and indented quotes use regular Geist Mono. The Worker strips common indentation and emits escaped, selectable text. Long lines of code scroll horizontally. Indented prose wraps.
 
@@ -96,13 +96,7 @@ For discussions, a fast populated response takes one upstream request. If HNPWA 
 
 To investigate slow requests, compare `hn.feed_load`, `hn.post_selection` and `hn.render` in the sampled Worker logs. Cache hits reuse the original Server-Timing values. Measure first visits with a fresh browser cache and repeat visits in the same browser. Look for the first story, comment or profile in the document and compare feed links and counts with Hacker News at the same time.
 
-## Navigation transitions
-
-The app uses the [shared element pattern](https://nextjs.org/docs/app/guides/view-transitions) with native [cross-document view transitions](https://developer.mozilla.org/en-US/docs/Web/CSS/@view-transition). Vinext route handlers return complete documents, so the browser can preserve normal links, history and scroll restoration without hydrating a client router.
-
-- The page fades over 130 ms. The sticky header stays still and the active topic underline travels to the next selection over 180 ms. The viewport is the fade surface so a long discussion never needs to scale to the height of a short feed.
-- `src/client/transitions.js` registers in the head before the first paint. On page swap and reveal it pairs a feed or search headline with the discussion title using the post ID. Only that headline gets a separate snapshot. The name is cleared when the transition finishes. When the browser omits navigation details, such as on some history restores, the page can still fade.
-- Reduced motion disables the transition opt-in. Browsers without support follow ordinary links. Search-as-you-type keeps the input in place and updates results without animating each keystroke.
+## Navigation
 
 All comments are in the HTML. The browser can skip layout of offscreen top-level threads until they approach the viewport. When Back or Forward rebuilds a discussion, the discussion script restores the visible comment and its offset because estimated thread heights can change. Native back-forward cache restores and normal comment anchors use the browser's own behavior.
 
