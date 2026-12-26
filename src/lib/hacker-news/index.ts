@@ -23,12 +23,13 @@ export async function fetchTopicItems(topic: string, page: number, budget = new 
   const start = performance.now();
   let provider = "hn";
   try {
-    if (topic === "pool" && page !== 1) return null;
+    if (topic === "pool") {
+      if (page !== 1) return null;
+      const result = await fetchPool(budget);
+      provider = result.provider;
+      return result.items;
+    }
     const loadFeed = () => {
-      if (topic === "pool") {
-        provider = "hnrss";
-        return fetchPool(budget);
-      }
       return preferPrimary(
         "feed",
         () => {
