@@ -128,6 +128,32 @@ describe("feedItem", () => {
     expect(output).toContain("Tabs &lt;vs&gt; spaces");
     expect(output).toContain("<span>1 point</span>");
     expect(output).toContain('<span class="visually-hidden">1 comment</span>');
+    expect(output).not.toContain("data-compact");
+  });
+
+  it("fits long fields independently while keeping the complete story and counts", () => {
+    const title = "How to keep a long headline and its domain readable";
+    const output = feedItem(
+      {
+        ...story,
+        title,
+        user: "theanonymousone",
+        points: 12345,
+        comments_count: 1000,
+      },
+      1,
+    ).value;
+
+    expect(output).toContain("<h2 data-compact>");
+    expect(output).toContain(title);
+    expect(output).toContain(
+      'class="story-author" data-compact data-prefetch href="/user/theanonymousone">theanonymousone</a>',
+    );
+    expect(output).toContain('class="score" data-compact');
+    expect(output).toContain("12345 points");
+    expect(output).toContain('<span class="story-age">1 hour ago</span>');
+    expect(output).toContain('<span aria-hidden="true" data-compact>1000</span>');
+    expect(output).toContain('<span class="visually-hidden">1000 comments</span>');
   });
 
   it("links unsafe or missing URLs to the discussion", () => {
