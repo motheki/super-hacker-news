@@ -29,7 +29,7 @@ export function header(currentPath: string) {
           href: `/${name}`,
         });
 
-        return html`<a${link}>${title}</a>`;
+        return html`<a${link}>${title}${active && html`<span class="topic-indicator"></span>`}</a>`;
       })}
     </nav>
 

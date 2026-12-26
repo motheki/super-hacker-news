@@ -2,6 +2,7 @@ import favicon32Dark from "~/assets/favicon-32-dark.png?url";
 import favicon32 from "~/assets/favicon-32.png?url";
 import socialImage from "~/assets/super-hn-social.png?url";
 import paletteScript from "~/client/palette.js?url";
+import transitions from "~/client/transitions.js?raw";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, rawTextElement } from "~/lib/template";
 import fontStyles from "~/styles/fonts.css?inline";
@@ -32,6 +33,9 @@ const SPECULATION_RULES = rawTextElement(
   }),
   { type: "speculationrules" },
 );
+
+// Register pagereveal before the first paint, even on a cold navigation.
+const TRANSITIONS = rawTextElement("script", transitions);
 
 // Loaded from its own cached file, since every page uses it. Module scripts never block rendering.
 const PALETTE_SCRIPT = rawTextElement("script", "", { src: paletteScript, type: "module" });
@@ -66,16 +70,9 @@ export function layout(options: PageOptions, content: Renderable) {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link
-          rel="preload"
-          href="/fonts/GeistSerif-Regular.woff2"
-          as="font"
-          type="font/woff2"
-          crossorigin
-        />
         <meta name="color-scheme" content="light dark" />
-        <meta name="theme-color" content="#FFF8E7" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#fffdf9" media="(prefers-color-scheme: light)" />
+        <meta name="theme-color" content="#19191b" media="(prefers-color-scheme: dark)" />
         <meta name="description" content="${description}" />
         ${noindex && html`<meta name="robots" content="noindex, follow" />`}
         <meta name="application-name" content="${SITE_NAME}" />
@@ -110,7 +107,8 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
-        ${rawTextElement("style", fontStyles + globalStyles)} ${PALETTE_SCRIPT} ${head}
+        ${rawTextElement("style", fontStyles + globalStyles)} ${TRANSITIONS} ${PALETTE_SCRIPT}
+        ${head}
       </head>
       <body>
         <a class="skip-link" href="#content">Skip to content</a>

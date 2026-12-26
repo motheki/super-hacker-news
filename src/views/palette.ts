@@ -9,7 +9,7 @@ import {
   searchHref,
 } from "~/lib/search";
 import { attrs, html } from "~/lib/template";
-import { storyDomain, storyTitle } from "~/views/story";
+import { storyStats, storyTitle } from "~/views/story";
 
 export const searchIcon = (size: number) =>
   html`<svg
@@ -83,7 +83,7 @@ export function palette() {
 }
 
 function paletteOption(item: SearchItem) {
-  const { comments_count: comments, id, points, user } = item;
+  const { domain, id, user } = item;
 
   return html`<a${attrs({
     class: "palette-option",
@@ -93,13 +93,15 @@ function paletteOption(item: SearchItem) {
     role: "option",
     tabindex: -1,
   })}>
-    <span class="palette-option-title">${storyTitle(item)}${storyDomain(item.domain)}</span>
-    <span class="meta palette-option-meta">
-      ${user != null && user.length > 0 && html`<span>${user}</span>`}
-      ${points != null && html`<span>${points} ${points === 1 ? "point" : "points"}</span>`}
-      <span>${comments} ${comments === 1 ? "comment" : "comments"}</span>
-      <span>${item.time_ago}</span>
-    </span>
+    <span class="palette-option-title">${storyTitle(item)}</span>
+    ${
+      (domain || user) &&
+      html`<span class="meta story-source">
+        ${domain && html`<span class="domain">${domain}</span>`}
+        ${user && html`<span>by ${user}</span>`}
+      </span>`
+    }
+    ${storyStats(item)}
   </a>`;
 }
 
