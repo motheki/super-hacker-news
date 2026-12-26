@@ -34,7 +34,7 @@ The search form works without JavaScript. With JavaScript, `src/client/search.js
 
 ## Development
 
-Use Bun 1.4.5 to install packages and run the scripts, and the Node.js version in `.node-version` to run the tools. The `packageManager` field pins Bun, so Cloudflare Workers Builds installs with the same version from `bun.lock`. `cf` loads `cloudflare.config.ts` with Node.js; it does not run under the Bun runtime. The `vite` and `vitest` overrides that Vite+ needs are in `package.json`.
+Use Bun 1.4.5 to install packages and run the scripts, and the Node.js version in `.node-version` to run the tools. The `packageManager` field pins Bun, so Cloudflare Workers Builds installs with the same version from `bun.lock`. `cf` loads `cloudflare.config.ts` with Node.js; it does not run under the Bun runtime. The `vite` override in `package.json` keeps Vite+ in use across dependencies.
 
 ```sh
 bun install
@@ -43,14 +43,12 @@ bun run dev
 
 ```sh
 bun run check
-bun run test
 bun run build
 bun run deploy
 ```
 
 - `dev` and `build` use Vite+. The Cloudflare plugin writes Build Output to `.cloudflare/output/`. Development and production use the same vinext route handlers.
 - `check` generates Worker and route types, then checks formatting, lint rules and types with `vp check`.
-- `test` builds the Worker and runs `__test__/` in the Workers runtime through `@cloudflare/vitest-plugin`. The request tests exercise the compiled vinext routes.
 
 To try a production build without deploying, run `bun run build` and then `bun run start`, or `bunx cf deploy --prebuilt --dry-run`.
 
@@ -61,7 +59,7 @@ Follow the [vinext Workers Builds guide](https://vinext.dev/docs/deploying/cloud
 ## Structure
 
 - `cloudflare.config.ts`: the Worker's name, compatibility settings, custom domain, observability, and the Worker cache. It replaces a Wrangler configuration file.
-- `vite.config.ts` and `vitest.config.ts`: the Cloudflare Vite plugin, formatter and linter settings, and the test runner.
+- `vite.config.ts` configures the Cloudflare Vite plugin, formatter and linter.
 - `src/index.ts`: the Worker's `fetch` handler. It redirects legacy hosts and non-canonical URLs, times and logs each render, and applies the security and cache policy to every response.
 - `src/app/` contains vinext App Router route handlers. They call the server-rendered views and data loaders through `src/routes/` for feeds, discussions, profiles, search and the palette's results, the sitemap, `robots.txt`, and the web manifest. One feed route handles both the first page and pagination. `robots.txt` keeps crawlers off profiles, which are not in the sitemap, and turns AI crawlers away by name.
 - `src/views/`: the HTML for the document, header, search palette, stories, comments, and rich text. Views are functions that return markup built with the `html` template tag in `src/lib/template.ts`, which escapes every interpolated value unless it is marked as safe.
