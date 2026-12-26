@@ -60,7 +60,7 @@ export function feedItem(item: SearchItem, index: number) {
   const job = item.type === "job";
   return html`<article class="feed-item">
     <span aria-hidden="true" class="feed-index">${index}</span>
-    <h2 id="story-${item.id}"><a${link}>${storyTitle(item)}</a></h2>
+    <h2><a${link}>${storyTitle(item)}</a></h2>
     ${storySource(item, externalUrl)}
     ${job ? html`<p class="meta">${item.time_ago}</p>` : storyStats(item)}
     ${discussionLink(item)}

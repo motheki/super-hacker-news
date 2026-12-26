@@ -8,7 +8,7 @@ import { storySource, storyStats } from "~/views/story";
 export function postContent(post: Post) {
   const externalUrl = isSafeExternalUrl(post.url) ? post.url : null;
   return html`<article class="post-header">
-      <h1 class="post-title">
+      <h1>
         ${
           externalUrl === null
             ? post.title
