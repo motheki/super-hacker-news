@@ -26,15 +26,24 @@ export function storyMeta({ points, timeAgo, user }: StoryMeta) {
   return html`<p class="meta story-stats">
     ${
       points != null &&
-      html`<span class="score">
+      html`<span${attrs({ class: "score", "data-compact": points >= 10000 })}>
         <svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
           <path d="M6 1.5 11.5 10H.5Z" fill="currentColor"></path>
         </svg>
         <span>${points} ${points === 1 ? "point" : "points"}</span>
       </span>`
     }
-    ${user != null && user.length > 0 && html`<a class="story-author" data-prefetch href="/user/${encodeURIComponent(user)}">${user}</a>`}
-    <span>${timeAgo}</span>
+    ${
+      user != null &&
+      user.length > 0 &&
+      html`<a${attrs({
+        class: "story-author",
+        "data-compact": user.length > 12,
+        "data-prefetch": true,
+        href: `/user/${encodeURIComponent(user)}`,
+      })}>${user}</a>`
+    }
+    <span class="story-age">${timeAgo}</span>
   </p>`;
 }
 
@@ -45,13 +54,14 @@ function discussionLink({ id, comments_count: count }: FeedStory) {
         d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5 9 9 0 0 1-4-.9L3 21l1.9-5.5a9 9 0 0 1-.9-4A8.5 8.5 0 0 1 12.5 3h.5a8.5 8.5 0 0 1 8 8v.5Z"
       ></path>
     </svg>
-    <span aria-hidden="true">${count}</span>
+    <span${attrs({ "aria-hidden": "true", "data-compact": count >= 1000 })}>${count}</span>
     <span class="visually-hidden">${count} ${count === 1 ? "comment" : "comments"}</span>
   </a>`;
 }
 
 export function feedItem(item: FeedStory, index: number) {
   const externalUrl = isSafeExternalUrl(item.url) ? item.url : null;
+  const headingLength = item.title.length + (item.domain ? item.domain.length + 3 : 0);
   const link = attrs({
     class: "story-link",
     "data-prefetch": externalUrl === null,
@@ -60,7 +70,9 @@ export function feedItem(item: FeedStory, index: number) {
   });
   return html`<article class="feed-item">
     <span aria-hidden="true" class="feed-index">${index}</span>
-    <h2><a${link}>${storyTitle(item)}${storyDomain(item.domain)}</a></h2>
+    <h2${attrs({ "data-compact": headingLength > 55 })}>
+      <a${link}>${storyTitle(item)}${storyDomain(item.domain)}</a>
+    </h2>
     ${
       item.type === "job"
         ? html`<p class="meta">${item.time_ago}</p>`
