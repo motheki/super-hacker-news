@@ -12,15 +12,17 @@ const sanitizeOptions: sanitizeHtml.IOptions = {
   },
   allowedSchemes: ["http", "https", "mailto"],
   transformTags: {
-    a: (tagName, attributes: Readonly<Record<string, string>>) => ({
-      tagName,
-      attribs: {
-        ...attributes,
-        ...(attributes.href && isInternalPath(attributes.href)
-          ? {}
-          : { rel: "noreferrer noopener" }),
-      },
-    }),
+    a: (tagName, attributes: Readonly<Record<string, string>>) => {
+      const href = attributes.href && replaceHnPostLinks(attributes.href);
+      return {
+        tagName,
+        attribs: {
+          ...attributes,
+          ...(href ? { href } : {}),
+          ...(href && isInternalPath(href) ? {} : { rel: "noreferrer noopener" }),
+        },
+      };
+    },
   },
 };
 
@@ -43,7 +45,7 @@ const toPlainText = (html: string) =>
 
 /** Sanitize Hacker News markup and separate its code blocks from its prose. */
 export function parseHnHtml(html: string): RichTextSegment[] {
-  const sanitized = sanitizeHtml(replaceHnPostLinks(html), sanitizeOptions);
+  const sanitized = sanitizeHtml(html, sanitizeOptions);
   const segments: RichTextSegment[] = [];
   const addHtml = (value: string) => {
     if (value.trim().length > 0) segments.push({ kind: "html", html: value });

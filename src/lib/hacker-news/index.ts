@@ -2,6 +2,7 @@ import { aggregatedProvider } from "./aggregated";
 import { getAlgoliaPost } from "./algolia";
 import { RequestBudget } from "./budget";
 import { preferPrimary } from "./client";
+import { fetchDiscussion } from "./discussion";
 import { fetchFrontPage } from "./front-page";
 import {
   getOfficialBestStoryIds,
@@ -62,6 +63,7 @@ export async function fetchPost(postId: number, budget = new RequestBudget()) {
       const descendants = root.descendants;
       return descendants === undefined || budget.canTake(descendants, 1);
     },
+    getDiscussion: (signal) => fetchDiscussion(postId, budget, signal),
     getAggregated: (signal) => aggregatedProvider.getPost(postId, budget, signal),
     getBudget: () => budget.snapshot(),
     getOfficialPost: (root) => getOfficialPost(root, budget),

@@ -2,6 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import app from "vinext/server/app-router-entry";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
+import { refreshPages } from "~/lib/refresh";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
@@ -46,6 +47,7 @@ async function handle(
       status: response.status,
     }),
   );
+  response.headers.set("x-hn-rendered-at", new Date().toISOString());
   addServerTiming(response.headers, "render", durationMs);
 
   return response;
@@ -79,15 +81,21 @@ export class Renderer extends WorkerEntrypoint<Env> {
 }
 
 export default {
-  fetch(request, _env, ctx) {
+  async scheduled(_controller, _env, ctx) {
+    await refreshPages((request) => ctx.exports.Renderer.fetch(request));
+  },
+  async fetch(request, _env, ctx) {
     const url = new URL(request.url);
     // Workers Caching shares keys across hosts. Redirect before entering the cache.
     const hostRedirect = redirectLegacy(url) ?? redirectHttp(url);
     if (hostRedirect) return finish(hostRedirect, url.protocol === "https:");
     // Share Top's cache entry and skip a network round trip on the home page.
-    if (url.pathname === "/") {
-      return ctx.exports.Renderer.fetch(new Request(new URL("/top", url), request));
-    }
-    return ctx.exports.Renderer.fetch(request);
+    const target = url.pathname === "/" ? new Request(new URL("/top", url), request) : request;
+    const start = performance.now();
+    const response = await ctx.exports.Renderer.fetch(target);
+    // Provider/render describe cache fill. Measure the current lookup outside the cache.
+    const result = new Response(response.body, response);
+    addServerTiming(result.headers, "delivery", performance.now() - start);
+    return result;
   },
 } satisfies ExportedHandler<Env>;

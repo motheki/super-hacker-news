@@ -34,10 +34,7 @@ export function comment(item: Comment, { nextId, parentId, prevId, rootId }: Com
         <span class="open-label" aria-hidden="true">−</span>
       </summary>
 
-      <div class="comment-content">
-        ${richText(item.content)} ${item.dead === true && html`<div>dead</div>`}
-        ${item.deleted === true && html`<div>deleted</div>`}
-      </div>
+      <div class="comment-content">${richText(item.segments ?? item.content)}</div>
 
       ${
         item.comments.length > 0 &&

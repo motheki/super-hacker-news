@@ -61,13 +61,13 @@ body {
 a {
   color: inherit;
   outline-offset: 3px;
-  -webkit-tap-highlight-color: var(--selection);
 }
 
 a,
 button,
 summary {
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 a:focus-visible,
@@ -241,10 +241,19 @@ svg.icon-stroke {
   content: "";
 }
 
+/* The module fills in the platform shortcut after parsing. Reserve its slot
+   even on a slow script load so the search control stays in place. */
 .search-trigger-kbd {
+  width: 2.25rem;
+  text-align: right;
   margin-left: 0.625rem;
   font-size: 0.75rem;
   white-space: nowrap;
+}
+
+.search-trigger-kbd[hidden] {
+  display: inline-block;
+  visibility: hidden;
 }
 
 .skip-link {
@@ -977,7 +986,8 @@ details[open] > .comment-info > .closed-label {
     grid-column: 1 / -1;
   }
 
-  .search-trigger-kbd {
+  .search-trigger-kbd,
+  .search-trigger-kbd[hidden] {
     display: none;
   }
 
