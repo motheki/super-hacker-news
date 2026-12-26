@@ -29,11 +29,6 @@ export function htmlResponse(body: string, options: ResponseOptions = {}) {
   // Set browser caching before vinext supplies its default for route handlers.
   if (response.ok && !response.headers.has("cache-control")) {
     response.headers.set("cache-control", HTML_CACHE_CONTROL);
-    // Cloudflare can send this hint before a repeat document request finishes rendering.
-    response.headers.set(
-      "link",
-      '</fonts/GeistSerif-Regular.woff2>; rel=preload; as=font; type="font/woff2"; crossorigin',
-    );
   }
   return response;
 }

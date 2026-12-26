@@ -4,13 +4,17 @@
 
 Super HN is a server-rendered Hacker News reader at [superhn.org](https://superhn.org). It runs on one [Cloudflare Worker](https://developers.cloudflare.com/workers/) using [vinext](https://vinext.dev/), Vite+ and the [Cloudflare CLI](https://developers.cloudflare.com/cf/projects/).
 
-Browse Top, New, Ask, Show and [Second-Chance Pool](https://news.ycombinator.com/pool). Select a headline to open the story, the author's name to view their profile, or the speech bubble to read the discussion. On smaller screens the topics move below the logo and the discussion link sits alongside the story metadata. The header stays visible while scrolling.
+Browse Top, New, Ask, Show and [Second-Chance Pool](https://news.ycombinator.com/pool). Select a headline to open the story, the author's name to view their profile, or the speech bubble to read the discussion. On smaller screens the topics move below the logo. The header stays visible while scrolling.
 
 The Worker fetches stories, comments and profiles and includes them in the initial HTML. Reading the site requires no JavaScript. Discussions use native disclosure controls, permalinks and links between replies. Reply indentation stops when the column gets narrow. Light and dark themes follow the system setting.
 
-## Typography
+## Reading layout
 
-[Geist Serif and Geist Mono](https://vercel.com/font) are self-hosted in `public/fonts/`. Geist Serif is the default for the entire interface, including headings, navigation, controls, posts and comments.
+Each ranked story follows the same scan order in the feed and full search results. The headline gets its own line, followed by the source and author, then points, comments and age. The shared templates in `src/views/story.ts` keep counts, plurals and links consistent with the discussion header. In the search palette each result is a single keyboard option, so its source and author are plain text.
+
+- Headlines wrap at a consistent size. Long domains can shorten on phones so the author stays visible. Text posts link directly to the discussion. Job listings show only the age in the last row and keep the bubble as a link to the Hacker News item.
+- The outlined bubble has a 44-pixel target at default text size. Its accessible name includes the count and title so readers navigating by links can distinguish threads. On small phones the last row extends underneath the bubble to fit all three values.
+- The system font keeps headlines and controls legible without a font request. Longer prose uses [Geist Serif](https://vercel.com/font). Both Geist fonts are self-hosted in `public/fonts/` and load when used. Light and dark surfaces follow the device theme. Blue identifies the source and orange highlights the active topic and discussion action.
 
 Code and indented quotes use regular Geist Mono. The Worker strips common indentation and emits escaped, selectable text. Long lines of code scroll horizontally. Indented prose wraps.
 
@@ -64,13 +68,13 @@ Follow the [vinext Workers Builds guide](https://vinext.dev/docs/deploying/cloud
 - `src/app/` contains vinext App Router route handlers. They call the server-rendered views and data loaders through `src/routes/` for feeds, discussions, profiles, search and the palette's results, the sitemap, `robots.txt`, and the web manifest. One feed route handles both the first page and pagination. `robots.txt` keeps crawlers off profiles, which are not in the sitemap, and turns AI crawlers away by name.
 - `src/views/`: the HTML for the document, header, search palette, stories, comments, and rich text. Views are functions that return markup built with the `html` template tag in `src/lib/template.ts`, which escapes every interpolated value unless it is marked as safe.
 - `src/lib/`: route validation, response policies, code formatting, and Hacker News data access. Top, New, Ask, Show and Pool read their first pages directly from Hacker News. Later pages start with HackerWeb. HNPWA supplies discussions and profiles.
-- `src/client/`: the browser scripts. `palette.js` runs the search palette on every page, `search.js` searches as you type on `/search`, and `discussion.js` helps restore the reading position on discussions. Each is imported with `?url`, minified by a small plugin in `vite.config.ts`, and served as a content-hashed file under `/_next/static/` that browsers cache for a year.
-- `src/assets/` and `src/styles/`: monochrome logo, light/dark favicons and header icons, README/social artwork, and shared styles. Imported images use content-hashed URLs under `/_next/static/` and are never inlined as `data:` URLs, which Safari ignores for icons; the ICO favicon has a versioned URL. Each page preloads Geist Serif and includes the shared CSS and font declarations inline. The browser loads Geist Mono only when needed.
+- `src/client/`: the browser scripts. `palette.js` runs the search palette on every page, `search.js` searches as you type on `/search`, and `discussion.js` helps restore the reading position on discussions. Those three scripts are imported with `?url`, minified by a small plugin in `vite.config.ts`, and served as content-hashed files under `/_next/static/` that browsers cache for a year.
+- `src/assets/` and `src/styles/`: monochrome logo, light/dark favicons and header icons, README/social artwork, and shared styles. Imported images use content-hashed URLs under `/_next/static/` and are never inlined as `data:` URLs, which Safari ignores for icons; the ICO favicon has a versioned URL. Each page includes the shared CSS and font declarations inline so the browser can lay out stories without a blocking stylesheet request.
 - `public/`: files served as-is by Workers static assets, including the manifest icons, ICO favicons and `apple-touch-icon.png` at the root path iOS looks for, and `_headers`, which sets their cache and security headers.
 
 ## Rendering and freshness
 
-The default Worker entrypoint handles host and HTTPS redirects before calling the cached `Renderer` entrypoint. Cloudflare [shares cache keys across hostnames](https://developers.cloudflare.com/workers/cache/cache-keys/). The gateway sends `/` to the same cache entry as `/top`, saving a redirect. Static assets bypass both entrypoints. A cache miss runs a [vinext route handler](https://vinext.dev/docs/deploying/cloudflare) that returns a complete document. The HTML includes critical styles and a font preload, also advertised via the HTTP Link header for Early Hints.
+The default Worker entrypoint handles host and HTTPS redirects before calling the cached `Renderer` entrypoint. Cloudflare [shares cache keys across hostnames](https://developers.cloudflare.com/workers/cache/cache-keys/). The gateway sends `/` to the same cache entry as `/top`, saving a redirect. Static assets bypass both entrypoints. A cache miss runs a [vinext route handler](https://vinext.dev/docs/deploying/cloudflare) that returns a complete document. The [vinext caching guide](https://vinext.dev/docs/guides/caching) distinguishes rendered responses from data. A public feed or discussion is identical for all readers at a given URL, so a hit can skip both the route handler and its upstream requests. The app keeps one freshness policy per response. Adding a second cache for the underlying stories could make a newly rendered page stale on arrival.
 
 [Workers Caching](https://developers.cloudflare.com/workers/cache/configuration/) uses `Cloudflare-CDN-Cache-Control` on the finished response. Each refresh reads upstream with `cache: "no-store"` so that another application cache cannot extend the lifetime. No scheduled refresh or KV namespace is needed. Browsers may reuse documents for 15 seconds and search suggestions for one minute.
 
@@ -84,7 +88,7 @@ The default Worker entrypoint handles host and HTTPS redirects before calling th
 | Discussions from one to 30 days old                      |             2 min |                                 60 s |
 | Older discussions                                        |            1 hour |                               10 min |
 
-The edge can reuse a successful response for up to five minutes after expiration on a server error. Redirects and failures are uncached. A provider outage with no usable fallback returns a retryable 503. These windows bound the site's own caching. Providers can publish delayed data.
+The edge can reuse a successful response for up to five minutes after expiration on a server error. Redirects and failures are uncached. A provider outage with no usable fallback returns a retryable 503. These windows bound the site's own caching. Providers can publish delayed data. Feed counts come from the ranked list, while discussion counts reflect the actual comment tree returned by the provider. They can differ when a thread changes or includes deleted replies.
 
 Each first-page feed request reads rank, displayed age, points and comment count together. If Hacker News times out after 800 ms or returns an incomplete page, the Worker tries HackerWeb and then the official API. Pool falls back to [HNRSS](https://hnrss.org/pool) because the official API omits this feed.
 
@@ -94,9 +98,13 @@ To investigate slow requests, compare `hn.feed_load`, `hn.post_selection` and `h
 
 ## Navigation transitions
 
-Every navigation is a normal page load. [Cross-document view transitions](https://developer.mozilla.org/en-US/docs/Web/CSS/@view-transition), declared in `src/styles/global.css`, crossfade the main content for 120ms; there is no client-side router. Topic changes, pagination, discussions, profiles, and browser back/forward use the same brief crossfade; these reading views do not imply a left/right spatial order. The header has its own transition name and stays steady while its selected topic updates. Browser-generated group geometry animations are disabled so changes in content height or restored scroll position cannot stretch the page or outlast the fade.
+The app uses the [shared element pattern](https://nextjs.org/docs/app/guides/view-transitions) with native [cross-document view transitions](https://developer.mozilla.org/en-US/docs/Web/CSS/@view-transition). Vinext route handlers return complete documents, so the browser can preserve normal links, history and scroll restoration without hydrating a client router.
 
-All comments are in the HTML. The browser can skip layout of offscreen top-level threads until they approach the viewport. When Back or Forward rebuilds a discussion, the discussion script restores the visible comment and its offset because estimated thread heights can change. Native back-forward cache restores and normal comment anchors use the browser's own behavior. Reduced-motion preferences disable the fade, and browsers without view transition support navigate without one.
+- The page fades over 130 ms. The sticky header stays still and the active topic underline travels to the next selection over 180 ms. The viewport is the fade surface so a long discussion never needs to scale to the height of a short feed.
+- `src/client/transitions.js` registers in the head before the first paint. On page swap and reveal it pairs a feed or search headline with the discussion title using the post ID. Only that headline gets a separate snapshot. The name is cleared when the transition finishes. When the browser omits navigation details, such as on some history restores, the page can still fade.
+- Reduced motion disables the transition opt-in. Browsers without support follow ordinary links. Search-as-you-type keeps the input in place and updates results without animating each keystroke.
+
+All comments are in the HTML. The browser can skip layout of offscreen top-level threads until they approach the viewport. When Back or Forward rebuilds a discussion, the discussion script restores the visible comment and its offset because estimated thread heights can change. Native back-forward cache restores and normal comment anchors use the browser's own behavior.
 
 Internal links marked `data-prefetch` are prefetched when a press begins, through a [speculation rule](https://developer.mozilla.org/en-US/docs/Web/API/Speculation_Rules_API) in the document head. Browsers without support load the page on navigation as usual.
 
