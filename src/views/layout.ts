@@ -70,9 +70,16 @@ export function layout(options: PageOptions, content: Renderable) {
       <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <link
+          rel="preload"
+          href="/fonts/GeistSerif-Regular.woff2"
+          as="font"
+          type="font/woff2"
+          crossorigin
+        />
         <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#fffdf9" media="(prefers-color-scheme: light)" />
-        <meta name="theme-color" content="#19191b" media="(prefers-color-scheme: dark)" />
+        <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
         <meta name="description" content="${description}" />
         ${noindex && html`<meta name="robots" content="noindex, follow" />`}
         <meta name="application-name" content="${SITE_NAME}" />
