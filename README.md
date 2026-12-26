@@ -14,7 +14,7 @@ Each ranked story follows the same scan order in the feed and full search result
 
 - Headlines wrap at a consistent size. Long domains can shorten on phones so the author stays visible. Text posts link directly to the discussion. Job listings show only the age in the last row and keep the bubble as a link to the Hacker News item.
 - The outlined bubble has a 44-pixel target at default text size. Its accessible name includes the count and title so readers navigating by links can distinguish threads. On small phones the last row extends underneath the bubble to fit all three values.
-- The system font keeps headlines and controls legible without a font request. Longer prose uses [Geist Serif](https://vercel.com/font). Both Geist fonts are self-hosted in `public/fonts/` and load when used. Light and dark surfaces follow the device theme. Blue identifies the source and orange highlights the active topic and discussion action.
+- The interface and prose use [Geist Serif](https://vercel.com/font). Pages preload it because it appears in the first screen of every view. Both Geist fonts are self-hosted in `public/fonts/`. Geist Mono loads on demand. The background follows the device theme and is pure black in dark mode. Blue identifies the source and orange highlights the active topic and discussion action.
 
 Code and indented quotes use regular Geist Mono. The Worker strips common indentation and emits escaped, selectable text. Long lines of code scroll horizontally. Indented prose wraps.
 

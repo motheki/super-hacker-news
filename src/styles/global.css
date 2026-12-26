@@ -12,12 +12,12 @@
   --corner-radius: 0.625rem;
   --header-height: 4.5rem;
   color-scheme: light;
-  font-family: system-ui, sans-serif;
+  font-family: var(--font-serif);
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: #19191b;
+    --canvas: #000;
     --ink: #ededf0;
     --muted: #a4a8b1;
     --visited: var(--muted);
@@ -813,7 +813,6 @@ a.domain:hover,
 .search-empty > p:first-child,
 .comment-content,
 .rich-text {
-  font-family: var(--font-serif);
   font-size: 1.125rem;
   line-height: 1.58;
   overflow-wrap: anywhere;
