@@ -30,7 +30,7 @@ export const STATIC_CACHE: CachePolicy = { maxAge: 86_400, swr: 86_400 };
 
 const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 30, swr: 15 };
 const SETTLED_POST_CACHE: CachePolicy = { maxAge: 120, swr: 60 };
-const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 3_600, swr: 600 };
+const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 1_200, swr: 120 };
 
 export const HTML_CACHE_CONTROL = `public, max-age=${BROWSER_MAX_AGE_SECONDS}` as const;
 

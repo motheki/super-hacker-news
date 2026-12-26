@@ -65,6 +65,7 @@ export function layout(options: PageOptions, content: Renderable) {
     <html lang="en">
       <head>
         <meta charset="UTF-8" />
+        <meta name="color-scheme" content="light dark" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link
           rel="preload"
@@ -73,9 +74,9 @@ export function layout(options: PageOptions, content: Renderable) {
           type="font/woff2"
           crossorigin
         />
-        <meta name="color-scheme" content="light dark" />
         <meta name="theme-color" content="#fffdf9" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+        ${rawTextElement("style", fontStyles + globalStyles)}
         <meta name="description" content="${description}" />
         ${noindex && html`<meta name="robots" content="noindex, follow" />`}
         <meta name="application-name" content="${SITE_NAME}" />
@@ -110,7 +111,7 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         ${rawTextElement("script", jsonLd, { type: "application/ld+json" })} ${SPECULATION_RULES}
-        ${rawTextElement("style", fontStyles + globalStyles)} ${PALETTE_SCRIPT} ${head}
+        ${PALETTE_SCRIPT} ${head}
       </head>
       <body>
         <a class="skip-link" href="#content">Skip to content</a>

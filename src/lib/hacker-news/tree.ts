@@ -5,19 +5,18 @@ type ItemLoader = (itemId: number) => Promise<OfficialItem | null>;
 export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader, batchSize: number) {
   const itemsById = new Map<number, OfficialItem>();
   const missingIds: number[] = [];
-  const queued = new Set<number>([root.id]);
+  const parents = new Map<number, number>();
   const queue: number[] = [];
 
-  function enqueue(ids: readonly number[]) {
-    for (const id of ids) {
-      if (queued.has(id)) continue;
-
-      queued.add(id);
+  function enqueue(parent: OfficialItem) {
+    for (const id of parent.kids ?? []) {
+      if (id === root.id || parents.has(id)) throw new Error("Duplicate comment in official tree");
+      parents.set(id, parent.id);
       queue.push(id);
     }
   }
 
-  enqueue(root.kids ?? []);
+  enqueue(root);
 
   let cursor = 0;
   while (cursor < queue.length) {
@@ -27,7 +26,13 @@ export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader, 
 
     for (let index = 0; index < items.length; index += 1) {
       const item = items[index];
-      if (item === undefined || item === null) {
+      if (
+        item === undefined ||
+        item === null ||
+        item.id !== batch[index] ||
+        item.type !== "comment" ||
+        item.parent !== parents.get(item.id)
+      ) {
         const missingId = batch[index];
         if (missingId !== undefined) missingIds.push(missingId);
 
@@ -35,7 +40,7 @@ export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader, 
       }
 
       itemsById.set(item.id, item);
-      enqueue(item.kids ?? []);
+      enqueue(item);
     }
   }
 

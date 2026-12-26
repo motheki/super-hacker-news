@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports } from "cf/config";
+import { bindings, defineConfig, exports, triggers } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig({
@@ -24,6 +24,7 @@ export default defineConfig({
     },
     env: { ASSETS: bindings.assets() },
     workersDev: true,
+    triggers: [triggers.scheduled({ schedule: "*/20 * * * *" })],
     // Keep host redirects and static assets outside the shared page cache.
     exports: {
       Renderer: exports.worker({ cache: { enabled: true } }),
