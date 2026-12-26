@@ -17,4 +17,3 @@ next-env.d.ts
 .devenv
 .agents
 .config
-.vitest/
