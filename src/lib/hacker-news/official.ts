@@ -80,6 +80,7 @@ async function getTopics(
 
   const topics: TopicItem[] = [];
   for (const item of items) {
+    if (item.deleted || item.dead) continue;
     const topicItem = toOfficialTopic(item, now);
     if (topicItem !== null) topics.push(topicItem);
   }

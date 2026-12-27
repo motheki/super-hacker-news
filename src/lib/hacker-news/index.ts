@@ -58,13 +58,14 @@ export async function fetchTopicItems(topic: string, page: number, budget = new 
   }
 }
 
-export async function fetchPost(postId: number, budget = new RequestBudget()) {
+export async function fetchPost(postId: number, budget = new RequestBudget(), scheduled = false) {
   return loadPost(postId, {
     canLoadOfficial: (root) => {
       const descendants = root.descendants;
       return descendants === undefined || budget.canTake(descendants, 1);
     },
-    getDiscussion: (signal) => fetchDiscussion(postId, budget, signal),
+    getDiscussion: (signal) =>
+      scheduled ? Promise.resolve(null) : fetchDiscussion(postId, budget, signal),
     getAggregated: (signal) => aggregatedProvider.getPost(postId, budget, signal),
     getBudget: () => budget.snapshot(),
     getOfficialPost: (root) => getOfficialPost(root, budget),
