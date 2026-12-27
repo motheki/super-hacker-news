@@ -6,21 +6,9 @@ import {
   fetchUser,
 } from "~/lib/hacker-news";
 import { RequestBudget } from "~/lib/hacker-news/budget";
+import { officialProvider } from "~/lib/hacker-news/official";
 import { PostUnavailableError } from "~/lib/hacker-news/post-loader";
 import { resolvePostTarget } from "~/lib/post-target";
-
-interface PostFallback {
-  readonly loadItem: (
-    itemId: number,
-    budget: RequestBudget,
-  ) => ReturnType<typeof fetchItemReference>;
-  readonly loadPost: (postId: number, budget: RequestBudget) => ReturnType<typeof fetchPost>;
-}
-
-const POST_FALLBACK: PostFallback = {
-  loadItem: fetchItemReference,
-  loadPost: fetchPost,
-};
 
 export class DataUnavailableError extends Error {
   constructor(message: string, options?: ErrorOptions) {
@@ -45,8 +33,13 @@ function logPostLoad(postId: number, providerDurationMs: number, commentsCount: 
   );
 }
 
-export async function getTopicItems(topic: string, page: number) {
+export async function getTopicItems(topic: string, page: number, scheduled = false) {
   try {
+    if (scheduled) {
+      const items = await officialProvider.getTopics(topic, page, new RequestBudget());
+      if (!items?.length) throw new Error("No stories in official feed");
+      return items;
+    }
     return await fetchTopicItems(topic, page);
   } catch (error) {
     throw new DataUnavailableError("The feed providers are unavailable", {
@@ -55,12 +48,12 @@ export async function getTopicItems(topic: string, page: number) {
   }
 }
 
-export async function getPostTarget(itemId: number, fallback: PostFallback = POST_FALLBACK) {
+export async function getPostTarget(itemId: number, scheduled = false) {
   const start = performance.now();
   const budget = new RequestBudget();
   const loadItem = async (currentId: number) => {
     try {
-      return await fallback.loadItem(currentId, budget);
+      return await fetchItemReference(currentId, budget);
     } catch (error) {
       // Parent walks use the official API, so a failed lookup is an outage.
       throw new DataUnavailableError("The item provider is unavailable", {
@@ -71,7 +64,7 @@ export async function getPostTarget(itemId: number, fallback: PostFallback = POS
 
   try {
     const target = await resolvePostTarget(itemId, loadItem, (currentId) =>
-      fallback.loadPost(currentId, budget),
+      fetchPost(currentId, budget, scheduled),
     );
     logPostLoad(
       target.kind === "post" ? target.post.id : target.kind === "redirect" ? target.rootId : itemId,

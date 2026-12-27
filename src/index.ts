@@ -2,7 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import app from "vinext/server/app-router-entry";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
-import { refreshPages } from "~/lib/refresh";
+import { REFRESH_HEADER, refreshPages } from "~/lib/refresh";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
@@ -90,7 +90,12 @@ export default {
     const hostRedirect = redirectLegacy(url) ?? redirectHttp(url);
     if (hostRedirect) return finish(hostRedirect, url.protocol === "https:");
     // Share Top's cache entry and skip a network round trip on the home page.
-    const target = url.pathname === "/" ? new Request(new URL("/top", url), request) : request;
+    const home = url.pathname === "/";
+    const target =
+      home || request.headers.has(REFRESH_HEADER)
+        ? new Request(home ? new URL("/top", url) : url, request)
+        : request;
+    if (target !== request) target.headers.delete(REFRESH_HEADER);
     const start = performance.now();
     const response = await ctx.exports.Renderer.fetch(target);
     // Provider/render describe cache fill. Measure the current lookup outside the cache.

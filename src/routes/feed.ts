@@ -8,7 +8,12 @@ import { layout } from "~/views/layout";
 import { feedContent } from "~/views/feed";
 
 /** `/:topicName` and `/:topicName/:page`. `pageParam` is the path after the topic, if any. */
-export async function feedRoute(url: URL, topicName: string, pageParam: string | undefined) {
+export async function feedRoute(
+  url: URL,
+  topicName: string,
+  pageParam: string | undefined,
+  scheduled = false,
+) {
   const topic = TOPICS.find((item) => item.name === topicName);
   const page = parsePage(pageParam);
   if (topic === undefined || page === null) return notFound();
@@ -17,7 +22,7 @@ export async function feedRoute(url: URL, topicName: string, pageParam: string |
   let items: Awaited<ReturnType<typeof getTopicItems>>;
   const providerStart = performance.now();
   try {
-    items = await getTopicItems(topic.value, page);
+    items = await getTopicItems(topic.value, page, scheduled);
   } catch (error) {
     if (error instanceof DataUnavailableError) return unavailable();
     throw error;

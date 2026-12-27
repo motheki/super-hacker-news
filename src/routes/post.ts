@@ -12,7 +12,7 @@ import { layout } from "~/views/layout";
 const DISCUSSION_SCRIPT = rawTextElement("script", "", { src: discussionScript, type: "module" });
 
 /** `/post/:postId`. Comment ids redirect to their story, anchored at the comment. */
-export async function postRoute(url: URL, postIdParam: string) {
+export async function postRoute(url: URL, postIdParam: string, scheduled = false) {
   const postId = parsePostId(postIdParam);
   if (postId === null) return notFound();
 
@@ -20,7 +20,7 @@ export async function postRoute(url: URL, postIdParam: string) {
   let target: Awaited<ReturnType<typeof getPostTarget>>;
   const providerStart = performance.now();
   try {
-    target = await getPostTarget(postId);
+    target = await getPostTarget(postId, scheduled);
   } catch (error) {
     if (error instanceof DataUnavailableError) return unavailable();
     throw error;
