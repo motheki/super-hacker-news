@@ -5,8 +5,8 @@ import navigationScript from "~/client/navigation.js?url";
 import paletteScript from "~/client/palette.js?url";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, rawTextElement } from "~/lib/template";
-import fontStyles from "~/styles/fonts.css?inline";
 import globalStyles from "~/styles/global.css?inline";
+import { fontClasses, fontLinks, fontStyles } from "~/views/fonts";
 import { header } from "~/views/header";
 import { palette } from "~/views/palette";
 
@@ -55,18 +55,12 @@ export function layout(options: PageOptions, content: Renderable) {
   const jsonLd = JSON.stringify(structuredData ?? WEBSITE_DATA).replaceAll("<", "\\u003c");
 
   return html`<!doctype html>
-    <html lang="en">
+    <html lang="en" class="${fontClasses}">
       <head>
         <meta charset="UTF-8" />
         <meta name="color-scheme" content="light dark" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        <link
-          rel="preload"
-          href="/fonts/GeistSerif-Regular.woff2"
-          as="font"
-          type="font/woff2"
-          crossorigin
-        />
+        ${fontLinks}
         <meta name="theme-color" content="#fffdf9" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
         ${rawTextElement("style", fontStyles + globalStyles)}

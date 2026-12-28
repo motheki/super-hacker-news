@@ -11,7 +11,7 @@
   --corner-radius: 0.625rem;
   --header-height: 4.5rem;
   color-scheme: light;
-  font-family: var(--font-serif);
+  font-family: var(--font-sans);
 }
 
 @media (prefers-color-scheme: dark) {
