@@ -28,9 +28,9 @@ const commentCount = (count: number) => `${count} ${count === 1 ? "comment" : "c
 export function storyStats({ points, comments_count, time_ago }: Story, linkToComments = false) {
   const count = commentCount(comments_count);
   return html`<span class="meta story-stats">
-    ${points != null && html`<span>${points} ${points === 1 ? "point" : "points"}</span>`}
-    ${linkToComments ? html`<a href="#comments">${count}</a>` : html`<span>${count}</span>`}
     <span>${time_ago}</span>
+    ${points != null && html`<span>${points} ${points === 1 ? "point" : "points"}</span>`}
+    ${linkToComments ? html`<a class="comment-count" href="#comments">${count}</a>` : html`<span class="comment-count">${count}</span>`}
   </span>`;
 }
 
