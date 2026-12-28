@@ -4,7 +4,7 @@
 
 Super HN is a server-rendered Hacker News reader at [superhn.org](https://superhn.org). It runs on one [Cloudflare Worker](https://developers.cloudflare.com/workers/) using [vinext](https://vinext.dev/), Vite+ and the [Cloudflare CLI](https://developers.cloudflare.com/cf/projects/).
 
-Browse Top, New, Ask, Show and [Second-Chance Pool](https://news.ycombinator.com/pool). Select a headline to open the story, the author's name to view their profile, or the speech bubble to read the discussion. On smaller screens the topics move below the logo. The header stays visible while scrolling.
+Browse Top, New, Ask and Show. Select a headline to open the story, the author's name to view their profile, or the speech bubble to read the discussion. On smaller screens the topics move below the logo. The header stays visible while scrolling.
 
 The Worker fetches stories, comments and profiles and includes them in the initial HTML. Reading the site requires no JavaScript. Discussions use native disclosure controls, permalinks and links between replies. Reply indentation stops when the column gets narrow. Light and dark themes follow the system setting.
 
@@ -18,7 +18,7 @@ Each ranked story follows the same scan order in the feed and full search result
 
 Code and indented quotes use regular IBM Plex Mono. The Worker strips common indentation and emits escaped, selectable text. Long lines of code scroll horizontally. Indented prose wraps.
 
-Pool displays the current [Second-Chance Pool](https://news.ycombinator.com/pool) on a single page.
+Pool opens the [Second-Chance Pool](https://news.ycombinator.com/pool) on Hacker News. Neither API publishes this feed, so existing `/pool` bookmarks redirect there.
 
 ## Search
 
@@ -75,31 +75,31 @@ Follow the [vinext Workers Builds guide](https://vinext.dev/docs/deploying/cloud
 
 ## Rendering and freshness
 
-The gateway handles redirects and invalid requests before the cached `Renderer` runs. It maps `/` to `/top` and normalizes search parameters so equivalent searches share an entry. Suggestions vary only by query and range. React navigation requests (`RSC: 1`) bypass the shared cache and return `no-store` because they depend on router state.
+The default Worker entrypoint handles host and HTTPS redirects before calling the cached `Renderer` entrypoint. Cloudflare [shares cache keys across hostnames](https://developers.cloudflare.com/workers/cache/cache-keys/). The gateway sends `/` to the same cache entry as `/top`, saving a redirect. Static assets bypass both entrypoints. On a cache miss, vinext renders the Server Components. `src/lib/page-response.ts` carries the cache lifetime, provider timing and retry status back to the Worker for that request. React navigation requests (`RSC: 1`) bypass the shared document cache because their payloads vary by router state. The Worker starts independent [server requests in parallel](https://nextjs.org/docs/app/getting-started/fetching-data#parallel-data-fetching) and includes the results in the HTML.
 
-[Workers Cache](https://developers.cloudflare.com/workers/cache/configuration/) stores successful public responses on demand. An edge hit skips both rendering and provider calls. On a miss, vinext renders with fresh provider requests (`cache: "no-store"`). The page selects its policy before streaming, and `Cloudflare-CDN-Cache-Control` sets the edge lifetime independently of the browser. Active pages refresh in the background as readers visit them. A 20-minute warming job would miss most of the short freshness windows below.
+The app follows the [vinext caching guide](https://vinext.dev/docs/guides/caching) and keeps separate policies for data, rendered documents and browsers.
 
-[KV](https://developers.cloudflare.com/kv/concepts/how-kv-works/) can take a minute or longer to propagate changes, longer than the fresh lifetime of a busy feed or discussion. Even for older posts and profiles, the response cache already saves the provider lookup. The Worker keeps no separate data cache or KV backups.
+- **Data.** `VINEXT_KV_CACHE` is a [Workers KV binding](https://developers.cloudflare.com/kv/) provisioned by Cloudflare on deployment. In production, vinext's `kvDataAdapter` stores successful [remote cache](https://nextjs.org/docs/app/api-reference/directives/use-cache-remote) results for feed pages, discussions, comment destinations, profiles and sitemap IDs. Each result is eligible for background refresh after 80% of its fresh lifetime and expires at the end of that window. The adapter retains entries for up to an hour for cleanup. KV is eventually consistent. The upstream JSON requests use `no-store` to avoid an additional fetch cache. Search queries only use response and browser caching.
+- **Documents.** [Workers Caching](https://developers.cloudflare.com/workers/cache/configuration/) reads `Cloudflare-CDN-Cache-Control` on the Renderer response. When KV supplies the data, the Worker subtracts its age from the fresh lifetime below. A regional cache miss cannot reset that clock.
+- **Browsers.** `Cache-Control` allows up to 15 seconds for HTML, capped by remaining freshness, and one minute for suggestions. Content-hashed static files are immutable for a year.
 
-Browsers can reuse documents for 15 seconds and suggestions for one minute. The sitemap is fresh for an hour, and robots.txt and the manifest for a day, in both browsers and Workers Cache. Workers Static Assets serves hashed files with a one-year immutable lifetime and unversioned icons with a one-day lifetime.
+The gateway normalizes search parameters before entering the cache. Suggestions vary only by query and range. Active pages refresh on demand as readers visit them. The sitemap stays fresh for up to an hour, and robots.txt and the manifest for a day, in both browsers and Workers Cache. Unversioned icons have a one-day lifetime.
 
-| Page                                                     | Fresh at the edge | Extra time during background refresh |
-| -------------------------------------------------------- | ----------------: | -----------------------------------: |
-| New                                                      |              15 s |                                  5 s |
-| Top, first page                                          |              20 s |                                 10 s |
-| Ask, Show, Pool, later Top pages, search and suggestions |              60 s |                                 30 s |
-| Profiles                                                 |             5 min |                                 60 s |
-| Discussions under one day old                            |              30 s |                                 15 s |
-| Discussions from one to 30 days old                      |             2 min |                                 60 s |
-| Older discussions                                        |            20 min |                                2 min |
+| Page                                               | Fresh at the edge | Extra time during background refresh |
+| -------------------------------------------------- | ----------------: | -----------------------------------: |
+| New                                                |              15 s |                                  5 s |
+| Top, first page                                    |              20 s |                                 10 s |
+| Ask, Show, later Top pages, search and suggestions |              60 s |                                 30 s |
+| Profiles                                           |             5 min |                                 60 s |
+| Discussions under one day old                      |              30 s |                                 15 s |
+| Discussions from one to 30 days old                |             2 min |                                 60 s |
+| Older discussions                                  |            20 min |                                2 min |
 
 The edge can reuse a successful response for up to five minutes after expiration on a server error. Redirects and failures are uncached. A provider outage with no usable fallback returns a retryable 503. These windows bound the site's own caching. Providers can publish delayed data. Feed counts come from the ranked list, while discussion counts reflect readable comments. They can differ when a thread changes or when HN counts hidden replies.
 
-Each first-page feed request reads rank, displayed age, points and comment count together. If Hacker News times out after 800 ms or returns an incomplete page, the Worker tries HackerWeb and then the official API. The official API omits Pool, so it starts [HNRSS](https://hnrss.org/pool) after an 800 ms delay or a missed page. The original Pool request can still succeed while HNRSS loads.
+[HackerWeb](https://github.com/cheeaun/node-hnapi) supplies each feed page in one request. If it fails, times out or returns invalid data, the Worker slices the corresponding [Firebase ranking](https://github.com/HackerNews/API) and loads the selected stories in parallel. Profiles and the sitemap use Firebase directly.
 
-Discussions use the public Hacker News item page for story details, ranking and comment text. The parser checks the story ID, nesting, duplicate IDs, pagination and comment count. A complete page can have fewer readable comments than advertised when moderation markers account for the difference. Empty and removed comments are skipped and their readable replies move to the closest visible ancestor. Text is sanitized before counting, and only link destinations are converted to local permalinks.
-
-If the page is unavailable, incomplete or slower than 500 ms, HNPWA, Algolia and the [official HN API](https://github.com/HackerNews/API) start in parallel. A bulk tree must match the official story ID, have top-level IDs from the official list and match the visible count. If neither qualifies, the Worker can walk the official tree within its request budget. It cancels unused bulk requests and returns a retryable error if a discussion cannot be verified.
+For discussions, the Worker requests the Firebase item and the HackerWeb tree together. It uses Firebase story details and accepts a HackerWeb tree when the story ID, top-level membership and comment count agree with Firebase. Verification includes explicit `[flagged]` placeholders that Firebase counts, while the displayed total includes only readable comments. It skips dead or deleted comments, preserves readable replies, sanitizes markup and rejects duplicate IDs. When verification fails, the Worker walks Firebase in batches within its request budget. For up to 30 replies within budget, the Worker switches to Firebase if HackerWeb is still pending 750 ms after the story arrives. For threads beyond the budget, HackerWeb gets eight seconds and one retry of up to 24 seconds after a request failure. If both attempts time out, the Worker returns an uncached 503 with `Retry-After: 60`. Comment permalinks reuse the initial item to follow parent links. Missing items return 404.
 
 To investigate slow requests, compare `hn.feed_load`, `hn.post_selection` and `hn.render` in the sampled Worker logs. On an edge hit, `X-HN-Rendered-At` and the `provider` and `render` Server-Timing values describe the original render. The gateway measures `delivery` for the current Renderer call, including any cache lookup. Measure first visits with a fresh browser cache and repeat visits in the same browser. Look for the first story, comment or profile in the document and compare feed links and counts with Hacker News at the same time.
 

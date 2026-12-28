@@ -144,10 +144,14 @@ export function parseAggregatedTopics(value: unknown): TopicItem[] | null {
   if (!Array.isArray(value)) return null;
 
   const items: TopicItem[] = [];
+  const ids = new Set<number>();
   for (const item of value) {
     if (
       !isRecord(item) ||
       typeof item.id !== "number" ||
+      !Number.isSafeInteger(item.id) ||
+      item.id <= 0 ||
+      ids.has(item.id) ||
       typeof item.title !== "string" ||
       !nullableNumber(item.points) ||
       !nullableString(item.user) ||
@@ -161,30 +165,16 @@ export function parseAggregatedTopics(value: unknown): TopicItem[] | null {
       return null;
     }
 
+    ids.add(item.id);
     items.push(item as unknown as TopicItem);
   }
 
-  return items;
-}
-
-export function parseAggregatedUser(value: unknown): User | null {
-  if (
-    !isRecord(value) ||
-    typeof value.id !== "string" ||
-    typeof value.karma !== "number" ||
-    typeof value.created_time !== "number" ||
-    typeof value.created !== "string" ||
-    !optionalString(value.about)
-  ) {
-    return null;
-  }
-
-  return value as unknown as User;
+  return items.length ? items : null;
 }
 
 export function parseNumberArray(value: unknown): number[] | null {
   if (!Array.isArray(value)) return null;
-  if (!value.every((item) => typeof item === "number")) return null;
+  if (!value.every((item) => Number.isSafeInteger(item) && item > 0)) return null;
   return value;
 }
 

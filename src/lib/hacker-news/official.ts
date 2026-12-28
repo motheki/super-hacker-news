@@ -11,7 +11,6 @@ import {
   toOfficialUser,
   type OfficialItem,
 } from "./codec";
-import type { ContentProvider } from "./provider";
 import type { RequestBudget } from "./budget";
 import { loadDescendants } from "./tree";
 
@@ -30,13 +29,21 @@ function nowSeconds() {
   return Math.floor(Date.now() / 1_000);
 }
 
-async function getOfficialItem(itemId: number, budget: RequestBudget, signal?: AbortSignal) {
-  return fetchJson(`${OFFICIAL_API}/item/${itemId}.json`, parseOfficialItem, {
-    budget,
-    operation: "item",
-    signal,
-    provider: "official",
-  });
+export async function getOfficialItem(itemId: number, budget: RequestBudget) {
+  return fetchJson(
+    `${OFFICIAL_API}/item/${itemId}.json`,
+    (value) => {
+      if (value === null) return null;
+      const item = parseOfficialItem(value);
+      if (item?.id !== itemId) throw new Error("Invalid Firebase item");
+      return item;
+    },
+    {
+      budget,
+      operation: "item",
+      provider: "official",
+    },
+  );
 }
 
 async function getOfficialFeedIds(topic: string, budget: RequestBudget) {
@@ -58,20 +65,21 @@ async function getOfficialItems(ids: readonly number[], budget: RequestBudget) {
     const loaded = await Promise.all(batch.map((itemId) => getOfficialItem(itemId, budget)));
 
     for (const item of loaded) {
-      if (item !== null) items.push(item);
+      if (item === null) throw new Error("Incomplete Firebase feed");
+      items.push(item);
     }
   }
 
   return items;
 }
 
-async function getTopics(
+export async function getOfficialTopics(
   topic: string,
   page: number,
   budget: RequestBudget,
-): Promise<TopicItem[] | null> {
+): Promise<TopicItem[]> {
   const ids = await getOfficialFeedIds(topic, budget);
-  if (ids === null) return null;
+  if (!ids?.length) throw new Error("Invalid Firebase feed");
 
   const start = ITEMS_PER_PAGE * (page - 1);
   const pageIds = ids.slice(start, start + ITEMS_PER_PAGE);
@@ -82,7 +90,8 @@ async function getTopics(
   for (const item of items) {
     if (item.deleted || item.dead) continue;
     const topicItem = toOfficialTopic(item, now);
-    if (topicItem !== null) topics.push(topicItem);
+    if (!topicItem) throw new Error("Invalid Firebase story");
+    topics.push(topicItem);
   }
 
   return topics;
@@ -106,25 +115,22 @@ export async function getOfficialPost(
   return toOfficialPost(root, result.items, nowSeconds());
 }
 
-export function getOfficialPostRoot(postId: number, budget: RequestBudget, signal?: AbortSignal) {
-  return getOfficialItem(postId, budget, signal);
-}
-
 export function getOfficialPostSummary(root: OfficialItem) {
   return toOfficialPost(root, new Map(), nowSeconds());
 }
 
-async function getPost(postId: number, budget: RequestBudget): Promise<Post | null> {
-  const root = await getOfficialPostRoot(postId, budget);
-  if (root === null) return null;
-
-  return getOfficialPost(root, budget);
-}
-
-async function getUser(userName: string, budget: RequestBudget): Promise<User | null> {
+export async function getOfficialUser(
+  userName: string,
+  budget: RequestBudget,
+): Promise<User | null> {
   const user = await fetchJson(
     `${OFFICIAL_API}/user/${encodeURIComponent(userName)}.json`,
-    parseOfficialUser,
+    (value) => {
+      if (value === null) return null;
+      const user = parseOfficialUser(value);
+      if (user?.id !== userName) throw new Error("Invalid Firebase profile");
+      return user;
+    },
     {
       budget,
       operation: "user",
@@ -135,14 +141,6 @@ async function getUser(userName: string, budget: RequestBudget): Promise<User | 
   return user === null ? null : toOfficialUser(user, nowSeconds());
 }
 
-export async function getOfficialItemReference(
-  itemId: number,
-  budget: RequestBudget,
-): Promise<OfficialItem | null> {
-  const item = await getOfficialItem(itemId, budget);
-  return item;
-}
-
 export function getOfficialBestStoryIds(budget: RequestBudget) {
   return fetchJson(`${OFFICIAL_API}/beststories.json`, parseNumberArray, {
     budget,
@@ -150,9 +148,3 @@ export function getOfficialBestStoryIds(budget: RequestBudget) {
     provider: "official",
   });
 }
-
-export const officialProvider = {
-  getPost,
-  getTopics,
-  getUser,
-} satisfies ContentProvider;

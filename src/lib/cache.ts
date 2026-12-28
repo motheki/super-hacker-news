@@ -31,6 +31,15 @@ const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 30, swr: 15 };
 const SETTLED_POST_CACHE: CachePolicy = { maxAge: 120, swr: 60 };
 const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 1_200, swr: 120 };
 
+/** A KV hit must not restart the freshness window at the edge. */
+export function remainingCache(
+  { policy, fetchedAt }: { policy: CachePolicy; fetchedAt: number },
+  now = Date.now(),
+): CachePolicy {
+  const age = Math.max(0, Math.floor((now - fetchedAt) / 1000));
+  return { ...policy, maxAge: Math.max(0, policy.maxAge - age) };
+}
+
 /** Documents use a short browser lifetime. Fragments and metadata can use the full TTL. */
 export function setCacheHeaders(
   headers: Headers,
