@@ -5,6 +5,7 @@ const ARCHIVED_POST_SECONDS = 30 * ACTIVE_POST_SECONDS;
 export interface CachePolicy {
   readonly maxAge: number;
   readonly swr: number;
+  readonly browserSwr?: number;
 }
 
 /**
@@ -27,9 +28,9 @@ export const SITEMAP_CACHE: CachePolicy = { maxAge: 3_600, swr: 86_400 };
 /** For responses that only change with a deploy. Cached entries are not reused across Worker versions. */
 export const STATIC_CACHE: CachePolicy = { maxAge: 86_400, swr: 86_400 };
 
-const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 30, swr: 15 };
-const SETTLED_POST_CACHE: CachePolicy = { maxAge: 120, swr: 60 };
-const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 1_200, swr: 120 };
+const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 30, swr: 60, browserSwr: 15 };
+const SETTLED_POST_CACHE: CachePolicy = { maxAge: 120, swr: 120, browserSwr: 15 };
+const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 1_200, swr: 300, browserSwr: 15 };
 
 /** A KV hit must not restart the freshness window at the edge. */
 export function remainingCache(
@@ -43,10 +44,17 @@ export function remainingCache(
 /** Documents use a short browser lifetime. Fragments and metadata can use the full TTL. */
 export function setCacheHeaders(
   headers: Headers,
-  { maxAge, swr }: CachePolicy,
+  { maxAge, swr, browserSwr = 0 }: CachePolicy,
   browserMaxAge = maxAge,
 ) {
-  headers.set("cache-control", `public, max-age=${Math.min(browserMaxAge, maxAge)}`);
+  const fresh = Math.min(browserMaxAge, maxAge);
+  // A browser can refresh a discussion in the background only while the
+  // underlying snapshot is still fresh. Leave stale data to Workers Cache.
+  const refresh = Math.min(browserSwr, maxAge - fresh);
+  headers.set(
+    "cache-control",
+    `public, max-age=${fresh}` + (refresh > 0 ? `, stale-while-revalidate=${refresh}` : ""),
+  );
   headers.set(
     EDGE_CACHE_HEADER,
     `public, max-age=${maxAge}, stale-while-revalidate=${swr}, stale-if-error=300`,

@@ -64,3 +64,20 @@ void test("search keys keep meaningful filters and leave invalid pages for the r
   strictEqual(canonical("/search?q=js&sort=date&range=day&page=2"), null);
   strictEqual(canonical("/search?q=js&page=0"), null);
 });
+
+void test("discussion browser refresh stays inside the remaining KV lifetime", () => {
+  const data = { policy: getPostCache(0, 0), fetchedAt: 0 };
+  const headers = new Headers();
+  setCacheHeaders(headers, remainingCache(data, 0), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15, stale-while-revalidate=15");
+  strictEqual(
+    headers.get(EDGE_CACHE_HEADER),
+    "public, max-age=30, stale-while-revalidate=60, stale-if-error=300",
+  );
+  setCacheHeaders(headers, remainingCache(data, 12_000), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15, stale-while-revalidate=3");
+  setCacheHeaders(headers, remainingCache(data, 27_000), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=3");
+  setCacheHeaders(headers, remainingCache(data, 30_000), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=0");
+});
