@@ -15,7 +15,7 @@ export default defineConfig(({ isPreview }) => ({
         "/*",
         "!/_next/static/*",
         "!/*/_next/static/*",
-        "!/fonts/*",
+        "!/fonts/OFL.txt",
         "!/apple-touch-icon.png",
         "!/icon-192.png",
         "!/icon-512.png",
