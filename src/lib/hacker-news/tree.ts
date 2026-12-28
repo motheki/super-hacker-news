@@ -2,8 +2,8 @@ import type { OfficialItem } from "./codec";
 
 type ItemLoader = (itemId: number) => Promise<OfficialItem | null>;
 
-// Keep a slot open for the pending bulk request under Workers' six-connection limit.
-const REST_CONCURRENCY = 5;
+// Keep two slots open for pending bulk requests under Workers' six-connection limit.
+const REST_CONCURRENCY = 4;
 
 export async function loadDescendants(
   root: OfficialItem,

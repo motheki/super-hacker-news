@@ -82,3 +82,16 @@ void test("discussion browser refresh stays inside the remaining KV lifetime", (
   setCacheHeaders(headers, remainingCache(data, 30_000), 15);
   strictEqual(headers.get("cache-control"), "public, max-age=0");
 });
+
+void test("feed browser refresh never extends the original freshness window", () => {
+  const headers = new Headers();
+  const top = { policy: getFeedCache("top", 1), fetchedAt: 0 };
+  setCacheHeaders(headers, top.policy, 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15, stale-while-revalidate=5");
+  setCacheHeaders(headers, remainingCache(top, 4_000), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15, stale-while-revalidate=1");
+  setCacheHeaders(headers, getFeedCache("ask", 1), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15, stale-while-revalidate=15");
+  setCacheHeaders(headers, getFeedCache("new", 1), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15");
+});

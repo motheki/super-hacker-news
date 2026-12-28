@@ -17,9 +17,9 @@ export const NO_STORE = "no-store";
 
 /** New changes most frequently. */
 export function getFeedCache(topic: string, page: number): CachePolicy {
-  if (topic === "top" && page === 1) return { maxAge: 20, swr: 10 };
+  if (topic === "top" && page === 1) return { maxAge: 20, swr: 10, browserSwr: 5 };
   if (topic === "new") return { maxAge: 15, swr: 5 };
-  return { maxAge: 60, swr: 30 };
+  return { maxAge: 60, swr: 30, browserSwr: 15 };
 }
 
 export const SEARCH_CACHE: CachePolicy = { maxAge: 60, swr: 30 };
@@ -48,7 +48,7 @@ export function setCacheHeaders(
   browserMaxAge = maxAge,
 ) {
   const fresh = Math.min(browserMaxAge, maxAge);
-  // A browser can refresh a discussion in the background only while the
+  // A browser can refresh a page in the background only while the
   // underlying snapshot is still fresh. Leave stale data to Workers Cache.
   const refresh = Math.min(browserSwr, maxAge - fresh);
   headers.set(

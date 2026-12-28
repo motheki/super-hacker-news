@@ -32,3 +32,14 @@ export function getHackerWebPost(
     signal,
   });
 }
+
+export function getHnpwaPost(postId: number, budget: RequestBudget, signal: AbortSignal) {
+  return fetchJson(`https://api.hnpwa.com/v0/item/${postId}.json`, parseAggregatedPost, {
+    budget,
+    operation: "post",
+    provider: "hnpwa",
+    retryCount: 0,
+    timeoutMs: 1_500,
+    signal,
+  });
+}
