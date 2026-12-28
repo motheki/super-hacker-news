@@ -77,9 +77,9 @@ The default Worker entrypoint handles host and HTTPS redirects before calling th
 
 The app follows the [vinext caching guide](https://vinext.dev/docs/guides/caching) and keeps separate policies for data, rendered documents and browsers.
 
-- **Data.** `VINEXT_KV_CACHE` is a [Workers KV binding](https://developers.cloudflare.com/kv/) provisioned by Cloudflare on deployment. In production, vinext's `kvDataAdapter` stores successful [remote cache](https://nextjs.org/docs/app/api-reference/directives/use-cache-remote) results for feed pages, discussions, comment destinations, profiles and sitemap IDs. Each result is eligible for background refresh after 80% of its fresh lifetime and expires at the end of that window. The adapter retains entries for up to an hour for cleanup. KV is eventually consistent. The upstream JSON requests use `no-store` to avoid an additional fetch cache. Search queries only use response and browser caching.
+- **Data.** `VINEXT_KV_CACHE` is a [Workers KV binding](https://developers.cloudflare.com/kv/) provisioned by Cloudflare on deployment. In production, vinext's `kvDataAdapter` stores successful [remote cache](https://nextjs.org/docs/app/api-reference/directives/use-cache-remote) results for feed pages, discussions, comment destinations, profiles and sitemap IDs. Each result is eligible for background refresh after 80% of its fresh lifetime and expires at the end of that window. The adapter retains entries for up to an hour for cleanup. Discussion snapshots store sanitized comment segments once and omit the original comment HTML. KV is eventually consistent. The upstream JSON requests use `no-store` to avoid an additional fetch cache. Search queries only use response and browser caching.
 - **Documents.** [Workers Caching](https://developers.cloudflare.com/workers/cache/configuration/) reads `Cloudflare-CDN-Cache-Control` on the Renderer response. When KV supplies the data, the Worker subtracts its age from the fresh lifetime below. A regional cache miss cannot reset that clock.
-- **Browsers.** `Cache-Control` allows up to 15 seconds for HTML, capped by remaining freshness, and one minute for suggestions. Content-hashed static files are immutable for a year.
+- **Browsers.** `Cache-Control` allows up to 15 seconds for HTML, capped by remaining freshness, and one minute for suggestions. Browsers can reuse discussion HTML for up to another 15 seconds while refreshing in the background, capped by the same remaining freshness. Content-hashed static files are immutable for a year.
 
 The gateway normalizes search parameters before entering the cache. Suggestions vary only by query and range. Active pages refresh on demand as readers visit them. The sitemap stays fresh for up to an hour, and robots.txt and the manifest for a day, in both browsers and Workers Cache. Unversioned icons have a one-day lifetime.
 
@@ -89,17 +89,36 @@ The gateway normalizes search parameters before entering the cache. Suggestions 
 | Top, first page                                    |              20 s |                                 10 s |
 | Ask, Show, later Top pages, search and suggestions |              60 s |                                 30 s |
 | Profiles                                           |             5 min |                                 60 s |
-| Discussions under one day old                      |              30 s |                                 15 s |
-| Discussions from one to 30 days old                |             2 min |                                 60 s |
-| Older discussions                                  |            20 min |                                2 min |
+| Discussions under one day old                      |              30 s |                                 60 s |
+| Discussions from one to 30 days old                |             2 min |                                2 min |
+| Older discussions                                  |            20 min |                                5 min |
 
 The edge can reuse a successful response for up to five minutes after expiration on a server error. Redirects and failures are uncached. A provider outage with no usable fallback returns a retryable 503. These windows bound the site's own caching. Providers can publish delayed data. Feed counts come from the ranked list, while discussion counts reflect readable comments. They can differ when a thread changes or when HN counts hidden replies.
 
 [HackerWeb](https://github.com/cheeaun/node-hnapi) supplies each feed page in one request. If it fails, times out or returns invalid data, the Worker slices the corresponding [Firebase ranking](https://github.com/HackerNews/API) and loads the selected stories in parallel. Profiles and the sitemap use Firebase directly.
 
-For discussions, the Worker requests the Firebase item and the HackerWeb tree together. It uses Firebase story details and accepts a HackerWeb tree when the story ID, top-level membership and comment count agree with Firebase. Verification includes explicit `[flagged]` placeholders that Firebase counts, while the displayed total includes only readable comments. It skips dead or deleted comments, preserves readable replies, sanitizes markup and rejects duplicate IDs. When verification fails, the Worker walks Firebase in batches within its request budget. For up to 30 replies within budget, the Worker switches to Firebase if HackerWeb is still pending 750 ms after the story arrives. For threads beyond the budget, HackerWeb gets eight seconds and one retry of up to 24 seconds after a request failure. If both attempts time out, the Worker returns an uncached 503 with `Retry-After: 60`. Comment permalinks reuse the initial item to follow parent links. Missing items return 404.
+For discussions, the Worker requests the Firebase item and the HackerWeb tree together. It uses Firebase story details and accepts a HackerWeb tree when the story ID, top-level membership and comment count agree with Firebase. Verification includes explicit `[flagged]` placeholders that Firebase counts, while the displayed total includes only readable comments. It skips dead or deleted comments, preserves readable replies, sanitizes markup and rejects duplicate IDs. Comment permalinks reuse the initial item to follow parent links. Missing items return 404.
+
+For discussions with up to 80 expected replies, a slow HackerWeb request gets a 250 ms head start from the beginning of the lookup. Once the Firebase story is available and that deadline passes, the Worker also starts loading individual replies. It takes the first complete, verified result and cancels the remaining work. If Firebase yields fewer readable replies than the story reports, the Worker waits for a verified HackerWeb tree and uses the reachable Firebase replies only if verification fails. It loads up to five Firebase replies at once, leaving room for HackerWeb under the [Workers connection limit](https://developers.cloudflare.com/workers/platform/limits/#simultaneous-open-connections). Children can start as soon as their parent arrives. The final order follows the parent's ranked reply IDs.
+
+A failed or inconsistent bulk response triggers a Firebase walk immediately if the request budget permits. For larger threads the Worker avoids speculative walks. HackerWeb gets eight seconds and, on request failure when the walk would exceed the budget, one retry of up to 24 seconds. If no complete discussion is available the Worker returns an uncached 503 with `Retry-After: 60`.
 
 To investigate slow requests, compare `hn.feed_load`, `hn.post_selection` and `hn.render` in the sampled Worker logs. On an edge hit, `X-HN-Rendered-At` and the `provider` and `render` Server-Timing values describe the original render. The gateway measures `delivery` for the current Renderer call, including any cache lookup. Measure first visits with a fresh browser cache and repeat visits in the same browser. Look for the first story, comment or profile in the document and compare feed links and counts with Hacker News at the same time.
+
+### Discussion benchmark
+
+On December 28, 2026, a local comparison timed six live discussions in milliseconds, including parsing and sanitization. Each column has one sample per story. Upstream caches were uncontrolled. The two HackerWeb passes show how much the same URL can vary. Firebase used the previous loader's batches of 30 in Bun, so those timings don't reflect Workers' connection limit. The HTML measurement adds the previous discussion parser's time to the compressed page download. Requests followed [HN's crawl delay](https://news.ycombinator.com/robots.txt). That limit and earlier rejected requests make scraping unsuitable for serving live traffic.
+
+| Story    | Replies | Firebase (requests) | HackerWeb | HackerWeb repeat | HN HTML | Loader before | Loader after |
+| -------- | ------: | ------------------: | --------: | ---------------: | ------: | ------------: | -----------: |
+| 51081476 |       8 |            385 (11) |       170 |              173 |     259 |           172 |          174 |
+| 51079811 |      23 |            377 (26) |       116 |              108 |     223 |           123 |          123 |
+| 51080911 |      31 |            371 (40) |     1,022 |              120 |     255 |         1,031 |          853 |
+| 51079983 |      60 |            440 (75) |     1,476 |              116 |     245 |         1,481 |        1,127 |
+| 51075712 |     103 |           582 (123) |     1,976 |              118 |     370 |         1,981 |        1,981 |
+| 51072336 |     204 |           867 (236) |     2,817 |              133 |     347 |         2,823 |        2,821 |
+
+The APIs agreed on readable counts. The HTML for 51079811 had 22 replies when sampled. The last two columns replay the same captured API bodies and individual request delays through the original and revised loaders, without page or data caching. Median time fell from 1,256 to 990 ms. The 31- and 60-reply discussions used 41 and 76 upstream requests respectively, up from two each. The other four stayed at two each. A trial race for 103 replies cost 122 extra reads for a 7% improvement, motivating the 80-reply cutoff. These local results estimate the tradeoff. Use live Worker timings and subrequest counts to evaluate the cutoff after deployment.
 
 ## Navigation
 

@@ -29,7 +29,7 @@ function nowSeconds() {
   return Math.floor(Date.now() / 1_000);
 }
 
-export async function getOfficialItem(itemId: number, budget: RequestBudget) {
+export async function getOfficialItem(itemId: number, budget: RequestBudget, signal?: AbortSignal) {
   return fetchJson(
     `${OFFICIAL_API}/item/${itemId}.json`,
     (value) => {
@@ -41,6 +41,7 @@ export async function getOfficialItem(itemId: number, budget: RequestBudget) {
     {
       budget,
       operation: "item",
+      signal,
       provider: "official",
     },
   );
@@ -100,19 +101,10 @@ export async function getOfficialTopics(
 export async function getOfficialPost(
   root: OfficialItem,
   budget: RequestBudget,
+  signal: AbortSignal,
 ): Promise<Post | null> {
-  const result = await loadDescendants(
-    root,
-    (itemId) => getOfficialItem(itemId, budget),
-    ITEM_BATCH_SIZE,
-  );
-
-  // Every reachable child must load; HN can count unreachable killed comments.
-  if (result.missingIds.length > 0) {
-    throw new Error("Official comment tree is incomplete");
-  }
-
-  return toOfficialPost(root, result.items, nowSeconds());
+  const items = await loadDescendants(root, (id) => getOfficialItem(id, budget, signal));
+  return toOfficialPost(root, items, nowSeconds());
 }
 
 export function getOfficialPostSummary(root: OfficialItem) {

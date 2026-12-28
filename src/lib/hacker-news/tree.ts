@@ -2,11 +2,14 @@ import type { OfficialItem } from "./codec";
 
 type ItemLoader = (itemId: number) => Promise<OfficialItem | null>;
 
-export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader, batchSize: number) {
-  const itemsById = new Map<number, OfficialItem>();
-  const missingIds: number[] = [];
+// Keep a slot open for the pending bulk request under Workers' six-connection limit.
+const CONCURRENCY = 5;
+
+export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader) {
+  const items = new Map<number, OfficialItem>();
   const parents = new Map<number, number>();
   const queue: number[] = [];
+  const pending = new Map<number, Promise<{ id: number; item: OfficialItem | null }>>();
 
   function enqueue(parent: OfficialItem) {
     for (const id of parent.kids ?? []) {
@@ -16,33 +19,26 @@ export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader, 
     }
   }
 
+  // Start children as soon as their parent arrives. Rendering still follows
+  // each parent's ranked kids array, independent of network completion order.
   enqueue(root);
-
   let cursor = 0;
-  while (cursor < queue.length) {
-    const batch = queue.slice(cursor, cursor + batchSize);
-    cursor += batch.length;
-    const items = await Promise.all(batch.map(loadItem));
-
-    for (let index = 0; index < items.length; index += 1) {
-      const item = items[index];
-      if (
-        item === undefined ||
-        item === null ||
-        item.id !== batch[index] ||
-        item.type !== "comment" ||
-        item.parent !== parents.get(item.id)
-      ) {
-        const missingId = batch[index];
-        if (missingId !== undefined) missingIds.push(missingId);
-
-        continue;
-      }
-
-      itemsById.set(item.id, item);
-      enqueue(item);
+  while (cursor < queue.length || pending.size > 0) {
+    while (cursor < queue.length && pending.size < CONCURRENCY) {
+      const id = queue[cursor++];
+      if (id !== undefined)
+        pending.set(
+          id,
+          loadItem(id).then((item) => ({ id, item })),
+        );
     }
+    const { id, item } = await Promise.race(pending.values());
+    pending.delete(id);
+    if (!item || item.id !== id || item.type !== "comment" || item.parent !== parents.get(id)) {
+      throw new Error("Official comment tree is incomplete");
+    }
+    items.set(id, item);
+    enqueue(item);
   }
-
-  return { items: itemsById, missingIds };
+  return items;
 }

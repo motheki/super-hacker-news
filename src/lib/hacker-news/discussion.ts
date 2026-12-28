@@ -26,7 +26,16 @@ export function readablePost(post: Post, expectedCount?: number): Post | null {
       const comments: Comment[] = [];
       const before = count;
       if (!visit(item.comments, comments)) return false;
-      output.push({ ...item, segments, comments, comments_count: count - before });
+      // Keep only the sanitized body in the remote cache.
+      output.push({
+        id: item.id,
+        user: item.user,
+        time: item.time,
+        time_ago: item.time_ago,
+        segments,
+        comments,
+        comments_count: count - before,
+      });
       count++;
     }
     return true;
