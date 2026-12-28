@@ -827,7 +827,8 @@ pre.wrap code {
   margin-top: 2rem;
 }
 
-#comments h2 {
+#comments h2,
+#comments > .meta {
   padding-bottom: 1rem;
 }
 

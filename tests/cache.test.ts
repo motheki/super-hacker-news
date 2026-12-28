@@ -34,6 +34,7 @@ void test("discussion freshness changes at one and thirty days", () => {
   strictEqual(getPostCache(0, day - 1).maxAge, 30);
   strictEqual(getPostCache(0, day).maxAge, 120);
   strictEqual(getPostCache(0, 30 * day).maxAge, 1200);
+  strictEqual(getPostCache(0, 30 * day, true).maxAge, 15);
 });
 
 void test("search documents and fragments share edge freshness but differ in the browser", () => {

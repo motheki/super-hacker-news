@@ -39,7 +39,7 @@ export async function getPostTarget(itemId: number) {
   if (!target) throw new DataMissingError();
   const policy =
     target.kind === "post"
-      ? getPostCache(target.post.time, Math.floor(Date.now() / 1_000))
+      ? getPostCache(target.post.time, Math.floor(Date.now() / 1_000), target.post.commentsLagging)
       : USER_CACHE;
   return snapshot(target, policy);
 }

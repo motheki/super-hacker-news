@@ -3,9 +3,13 @@ import type { OfficialItem } from "./codec";
 type ItemLoader = (itemId: number) => Promise<OfficialItem | null>;
 
 // Keep a slot open for the pending bulk request under Workers' six-connection limit.
-const CONCURRENCY = 5;
+const REST_CONCURRENCY = 5;
 
-export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader) {
+export async function loadDescendants(
+  root: OfficialItem,
+  loadItem: ItemLoader,
+  concurrency = REST_CONCURRENCY,
+) {
   const items = new Map<number, OfficialItem>();
   const parents = new Map<number, number>();
   const queue: number[] = [];
@@ -24,7 +28,7 @@ export async function loadDescendants(root: OfficialItem, loadItem: ItemLoader) 
   enqueue(root);
   let cursor = 0;
   while (cursor < queue.length || pending.size > 0) {
-    while (cursor < queue.length && pending.size < CONCURRENCY) {
+    while (cursor < queue.length && pending.size < concurrency) {
       const id = queue[cursor++];
       if (id !== undefined)
         pending.set(

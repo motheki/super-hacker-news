@@ -190,18 +190,20 @@ export async function fetchJson<T>(
       });
     } catch (error) {
       options.signal?.throwIfAborted();
-      const canRetryError = !hitSubrequestLimit(error) && attempt < attempts;
+      const failure = hitSubrequestLimit(error) ? new SubrequestBudgetError() : error;
+      const canRetryError = !(failure instanceof SubrequestBudgetError) && attempt < attempts;
       const outcome = canRetryError ? "retry" : "failure";
       report({
         attempt,
         ...budgetMetric(options.budget),
         durationMs: durationSince(start),
-        error: safeError(error),
+        error: safeError(failure),
         operation: options.operation,
         outcome,
         provider: options.provider,
       });
 
+      if (failure instanceof SubrequestBudgetError) throw failure;
       if (!canRetryError) {
         throw new Error("Upstream request failed", { cause: error });
       }

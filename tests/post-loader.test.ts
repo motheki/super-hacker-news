@@ -2,14 +2,35 @@
 /// <reference lib="es2024" />
 import { deepStrictEqual, ok, rejects, strictEqual } from "node:assert";
 import { afterEach, mock, test } from "bun:test";
+import type { Comment } from "../src/lib/post";
 import { RequestBudget } from "../src/lib/hacker-news/budget";
 import { loadDescendants } from "../src/lib/hacker-news/tree";
 
 await mock.module("server-only", () => ({}));
+const realtimeReads: string[] = [];
+const disconnected: string[] = [];
+const deleted: string[] = [];
+await mock.module("firebase/app", () => ({
+  initializeApp: (_options: unknown, name: string) => name,
+  deleteApp: async (name: string) => deleted.push(name),
+}));
+await mock.module("firebase/database", () => ({
+  forceWebSockets: () => {},
+  getDatabase: (name: string) => name,
+  goOffline: (name: string) => disconnected.push(name),
+  ref: (_db: string, path: string) => path,
+  get: async (path: string) => {
+    realtimeReads.push(path);
+    const id = Number(path.split("/").at(-1));
+    return { val: () => ({ ...reply, id, text: "Live<script>unsafe()</script>" }) };
+  },
+}));
 const { fetchPostTarget } = await import("../src/lib/hacker-news/post-loader");
+const { postContent } = await import("../src/views/post");
 const originalFetch = globalThis.fetch;
 afterEach(() => {
   globalThis.fetch = originalFetch;
+  realtimeReads.length = disconnected.length = deleted.length = 0;
 });
 
 const story = {
@@ -170,6 +191,129 @@ test("a large discussion waits for HackerWeb without speculating on a Firebase w
   ok(result?.kind === "post");
   strictEqual(result.post.comments_count, 81);
   deepStrictEqual(requests, ["bulk", 1]);
+});
+
+test("a busy discussion can use an older HackerWeb snapshot within the Worker limit", async () => {
+  const comments = Array.from({ length: 148 }, (_, i) => ({ ...bulk.comments[0], id: i + 2 }));
+  const root = { ...story, descendants: 149, kids: [...comments.map((c) => c.id), 150] };
+  const requests = providers(
+    async () => Response.json({ ...bulk, comments, comments_count: comments.length }),
+    async () => Response.json(root),
+  );
+  const result = await fetchPostTarget(1);
+  deepStrictEqual(requests, ["bulk", 1]);
+  ok(result?.kind === "post");
+  strictEqual(result.post.title, story.title);
+  strictEqual(result.post.comments_count, 148);
+  strictEqual(result.post.commentsLagging, true);
+  strictEqual(realtimeReads.length, 0);
+  const markup = postContent(result.post).value;
+  ok(markup.includes("news.ycombinator.com/item?id=1"));
+  ok(!markup.includes("unsafe()"));
+});
+
+test("an unusable large snapshot falls back to one request-scoped Firebase connection", async () => {
+  const kids = Array.from({ length: 149 }, (_, i) => 150 - i);
+  const requests = providers(
+    async () => new Response(null, { status: 503 }),
+    async () => Response.json({ ...story, kids, descendants: kids.length }),
+  );
+  const budget = new RequestBudget();
+  const result = await fetchPostTarget(1, budget);
+  ok(result?.kind === "post");
+  deepStrictEqual(requests, ["bulk", 1]);
+  strictEqual(budget.snapshot().subrequestsUsed, 3);
+  deepStrictEqual(
+    realtimeReads,
+    kids.map((id) => `v0/item/${id}`),
+  );
+  deepStrictEqual(
+    result.post.comments.map((item: Comment) => item.id),
+    kids,
+  );
+  strictEqual(result.post.comments_count, kids.length);
+  deepStrictEqual(result.post.comments[0]?.segments, [{ kind: "html", html: "Live" }]);
+  strictEqual(disconnected.length, 1);
+  deepStrictEqual(deleted, disconnected);
+});
+
+test("a realtime walk closes on validation failure and enforces its own read limit", async () => {
+  const { getRealtimePost } = await import("../src/lib/hacker-news/realtime");
+  await rejects(getRealtimePost({ ...story, id: 99 }, 1), /incomplete/u);
+  await rejects(getRealtimePost({ ...story, kids: [2, 3] }, 1), /read limit/u);
+  deepStrictEqual(realtimeReads, ["v0/item/2", "v0/item/2"]);
+  strictEqual(new Set(disconnected).size, 2);
+  deepStrictEqual(deleted, disconnected);
+});
+
+test("a discussion larger than the realtime limit skips the socket", async () => {
+  const requests = providers(
+    async () => Response.json(null),
+    async () => Response.json({ ...story, descendants: 501 }),
+  );
+  await rejects(fetchPostTarget(1), /budget/u);
+  deepStrictEqual(requests, ["bulk", 1]);
+  strictEqual(realtimeReads.length, 0);
+});
+
+test("a limited budget does not make invalid or truncated snapshots usable", async () => {
+  for (const candidate of [
+    bulk,
+    { ...bulk, id: 99, comments_count: 1 },
+    { ...bulk, comments_count: 2 },
+    { ...bulk, comments_count: 1, comments: [{ ...bulk.comments[0], id: 99 }] },
+    { ...bulk, comments_count: 2, comments: [...bulk.comments, ...bulk.comments] },
+    { ...bulk, comments_count: 1, comments: [{ ...bulk.comments[0], deleted: true }] },
+  ]) {
+    const requests = providers(
+      async () => Response.json(candidate),
+      async () => Response.json({ ...story, descendants: 149 }),
+    );
+    await rejects(fetchPostTarget(1, new RequestBudget(2)), /budget/u);
+    deepStrictEqual(requests, ["bulk", 1]);
+  }
+});
+
+test("hidden descendants cannot push the default walk past 50 requests", async () => {
+  const kids = Array.from({ length: 48 }, (_, i) => i + 2);
+  const requests = providers(
+    async () => Response.json({ ...bulk, comments_count: 1 }),
+    async (id) => {
+      if (id === 1) return Response.json({ ...story, kids, descendants: 48 });
+      return Response.json({ ...reply, id, deleted: id === 2, kids: id === 2 ? [50] : [] });
+    },
+  );
+  const result = await fetchPostTarget(1);
+  ok(result?.kind === "post");
+  strictEqual(result.post.commentsLagging, true);
+  deepStrictEqual(requests, ["bulk", 1, ...kids]);
+});
+
+test("a runtime subrequest limit also stops the walk without a retry", async () => {
+  const requests = providers(
+    async () => Response.json({ ...bulk, comments_count: 1 }),
+    async (id) => {
+      if (id === 1) return Response.json({ ...story, descendants: 2 });
+      throw new Error("Too many subrequests by single Worker invocation.");
+    },
+  );
+  const result = await fetchPostTarget(1);
+  ok(result?.kind === "post");
+  strictEqual(result.post.commentsLagging, true);
+  deepStrictEqual(requests, ["bulk", 1, 2]);
+});
+
+test("a walk that fits takes priority over a lagging snapshot", async () => {
+  const requests = providers(
+    async () => Response.json({ ...bulk, comments_count: 1 }),
+    async (id) =>
+      Response.json(id === 1 ? { ...story, descendants: 2, kids: [2, 3] } : { ...reply, id }),
+  );
+  const result = await fetchPostTarget(1);
+  ok(result?.kind === "post");
+  strictEqual(result.post.comments_count, 2);
+  ok(!result.post.commentsLagging);
+  deepStrictEqual(requests, ["bulk", 1, 2, 3]);
 });
 
 test("children start before a slow sibling finishes and concurrent work stays bounded", async () => {

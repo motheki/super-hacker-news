@@ -24,6 +24,15 @@ export function postContent(post: Post) {
 
     <section aria-label="Comments" id="comments">
       <h2>${post.comments_count === 0 ? "No comments yet" : "Discussion"}</h2>
+      ${
+        post.commentsLagging &&
+        html`<p class="meta">
+          Newer replies may be missing.
+          <a class="text-link" href="https://news.ycombinator.com/item?id=${post.id}"
+            >View on Hacker News</a
+          >
+        </p>`
+      }
       ${comments(post.comments)}
     </section>`;
 }

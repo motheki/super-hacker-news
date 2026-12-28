@@ -61,7 +61,8 @@ export function setCacheHeaders(
   );
 }
 
-export function getPostCache(postTime: number, now: number): CachePolicy {
+export function getPostCache(postTime: number, now: number, commentsLagging = false): CachePolicy {
+  if (commentsLagging) return { maxAge: 15, swr: 0 };
   const age = Math.max(0, now - postTime);
   if (age < ACTIVE_POST_SECONDS) return ACTIVE_POST_CACHE;
   if (age < ARCHIVED_POST_SECONDS) return SETTLED_POST_CACHE;

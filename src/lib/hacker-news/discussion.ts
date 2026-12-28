@@ -3,7 +3,7 @@ import type { Comment, Post } from "~/lib/post";
 
 // Do this before selecting a provider. A tree full of tombstones isn't evidence
 // of a populated discussion. Keep readable descendants in their original order.
-export function readablePost(post: Post, expectedCount?: number): Post | null {
+export function readablePost(post: Post) {
   const seen = new Set([post.id]);
   let count = 0;
   let flagged = 0;
@@ -42,6 +42,5 @@ export function readablePost(post: Post, expectedCount?: number): Post | null {
   }
   const comments: Comment[] = [];
   if (!visit(post.comments, comments)) return null;
-  if (expectedCount !== undefined && count + flagged !== expectedCount) return null;
-  return { ...post, comments, comments_count: count };
+  return { post: { ...post, comments, comments_count: count }, accountedCount: count + flagged };
 }

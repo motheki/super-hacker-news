@@ -18,6 +18,7 @@
     "types": "cf workers types && vinext typegen"
   },
   "dependencies": {
+    "firebase": "13.5.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-server-dom-webpack": "^19.3.1",

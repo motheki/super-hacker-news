@@ -98,7 +98,7 @@ function parseAggregatedComment(value: unknown): ParsedComment | null {
   };
 }
 
-export function parseAggregatedPost(value: unknown): Post | null {
+export function parseAggregatedPost(value: unknown): (Post & { reportedCount?: number }) | null {
   if (
     !isRecord(value) ||
     typeof value.id !== "number" ||
@@ -134,6 +134,7 @@ export function parseAggregatedPost(value: unknown): Post | null {
     time_ago: value.time_ago,
     comments,
     comments_count: commentsCount,
+    ...(typeof value.comments_count === "number" ? { reportedCount: value.comments_count } : {}),
     ...(value.content === undefined ? {} : { content: value.content }),
     ...(value.url === undefined ? {} : { url: value.url }),
     ...(value.domain === undefined ? {} : { domain: value.domain }),

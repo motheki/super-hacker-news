@@ -26,4 +26,5 @@ export interface Post {
   readonly domain?: string;
   readonly comments: readonly Comment[];
   readonly comments_count: number;
+  readonly commentsLagging?: boolean;
 }

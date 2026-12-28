@@ -89,6 +89,7 @@ The gateway normalizes search parameters before entering the cache. Suggestions 
 | Top, first page                                    |              20 s |                                 10 s |
 | Ask, Show, later Top pages, search and suggestions |              60 s |                                 30 s |
 | Profiles                                           |             5 min |                                 60 s |
+| Discussions showing an older HackerWeb snapshot    |              15 s |                                  0 s |
 | Discussions under one day old                      |              30 s |                                 60 s |
 | Discussions from one to 30 days old                |             2 min |                                2 min |
 | Older discussions                                  |            20 min |                                5 min |
@@ -99,11 +100,30 @@ The edge can reuse a successful response for up to five minutes after expiration
 
 For discussions, the Worker requests the Firebase item and the HackerWeb tree together. It uses Firebase story details and accepts a HackerWeb tree when the story ID, top-level membership and comment count agree with Firebase. Verification includes explicit `[flagged]` placeholders that Firebase counts, while the displayed total includes only readable comments. It skips dead or deleted comments, preserves readable replies, sanitizes markup and rejects duplicate IDs. Comment permalinks reuse the initial item to follow parent links. Missing items return 404.
 
-For discussions with up to 80 expected replies, a slow HackerWeb request gets a 250 ms head start from the beginning of the lookup. Once the Firebase story is available and that deadline passes, the Worker also starts loading individual replies. It takes the first complete, verified result and cancels the remaining work. If Firebase yields fewer readable replies than the story reports, the Worker waits for a verified HackerWeb tree and uses the reachable Firebase replies only if verification fails. It loads up to five Firebase replies at once, leaving room for HackerWeb under the [Workers connection limit](https://developers.cloudflare.com/workers/platform/limits/#simultaneous-open-connections). Children can start as soon as their parent arrives. The final order follows the parent's ranked reply IDs.
+The Worker budgets 50 outbound requests per load, including retries. The two initial requests leave room for at most 48 Firebase REST item reads. When the expected replies fit the remaining budget, HackerWeb gets a 250 ms head start from the beginning of the lookup. Once the Firebase story is available and that deadline passes, the Worker also starts loading individual replies. It takes the first complete, verified result and cancels the remaining work. If Firebase yields fewer readable replies than the story reports, the Worker waits for a verified HackerWeb tree and uses the reachable Firebase replies only if verification fails. It loads up to five Firebase replies at once, leaving room for HackerWeb under the [Workers connection limit](https://developers.cloudflare.com/workers/platform/limits/#simultaneous-open-connections). Children can start as soon as their parent arrives. The final order follows the parent's ranked reply IDs.
 
-A failed or inconsistent bulk response triggers a Firebase walk immediately if the request budget permits. For larger threads the Worker avoids speculative walks. HackerWeb gets eight seconds and, on request failure when the walk would exceed the budget, one retry of up to 24 seconds. If no complete discussion is available the Worker returns an uncached 503 with `Retry-After: 60`.
+A failed or inconsistent bulk response triggers a Firebase REST walk immediately if the request budget permits. HackerWeb gets eight seconds. If neither Firebase transport can handle the thread, a failed HackerWeb request gets one retry of up to 24 seconds.
+
+If the Firebase REST walk would exceed the budget or runs out of requests, the Worker can display an older HackerWeb snapshot. Its story ID and top-level comment IDs must still match Firebase, the tree must contain every item HackerWeb reports (including hidden items), and at least one reply must be readable. When the verified count falls short of Firebase's count, the page links to the latest discussion on Hacker News and stays fresh for only 15 seconds. The Worker logs this case as `commentsLagging: true` in `hn.post_selection`.
+
+When no usable snapshot is available and the initial estimate exceeds the REST budget, the Worker loads `firebase/database` on the server and reads replies over a request-specific WebSocket. The connection uses one budget slot. The walk allows 30 outstanding reads, at most 500 replies including hidden items, and five seconds. It validates parent links, orders replies by their ranked IDs and sanitizes content just like REST. The Worker closes the connection and deletes the Firebase app on completion or failure. Look for `firebase-websocket` in `hn.post_selection`. If no source supplies a usable discussion, the Worker returns an uncached 503 with `Retry-After: 60`.
 
 To investigate slow requests, compare `hn.feed_load`, `hn.post_selection` and `hn.render` in the sampled Worker logs. On an edge hit, `X-HN-Rendered-At` and the `provider` and `render` Server-Timing values describe the original render. The gateway measures `delivery` for the current Renderer call, including any cache lookup. Measure first visits with a fresh browser cache and repeat visits in the same browser. Look for the first story, comment or profile in the document and compare feed links and counts with Hacker News at the same time.
+
+### Firebase transport benchmark
+
+On December 28, 2026, a local workerd benchmark alternated REST and Firebase JS SDK 13.5.1 against the live Hacker News API. Each median below covers ten runs per transport, in milliseconds. The SDK opened a fresh WebSocket for each invocation. Both tree walks allowed five concurrent reads. Timings include connection setup and decoding, exclude page rendering and app caches, and depend on upstream caches and network location.
+
+| Official API workload             | REST | Firebase SDK |
+| --------------------------------- | ---: | -----------: |
+| Story 51083345                    | 50.5 |        192.5 |
+| User eayurt                       |   50 |        190.5 |
+| Best story IDs                    |   50 |          191 |
+| Top feed with 30 stories          |  129 |          311 |
+| Story 51081476 and 11 descendants |  213 |          357 |
+| Story 51079811 and 26 descendants |  369 |          504 |
+
+For story 51083345, a full REST walk exhausted the 50-request budget in all five trials. The SDK completed all five using one WebSocket per trial and 210 reads, with a median of 2,399 ms. A separate six-run comparison included sanitization. HackerWeb plus the Firebase REST root returned 183 readable comments in a median of 272 ms. With up to 30 reads in flight, the SDK returned 196–197 in 785 ms. That difference favors a checked snapshot first and the SDK for recovery.
 
 ### Discussion benchmark
 
