@@ -11,7 +11,7 @@
   --corner-radius: 0.625rem;
   --header-height: 4.5rem;
   color-scheme: light;
-  font-family: var(--font-sans);
+  font-family: var(--font-serif);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -218,7 +218,7 @@ svg.icon-stroke {
   min-height: 2.25rem;
   padding-inline: 0.625rem;
   font-size: 0.875rem;
-  font-weight: 450;
+  font-weight: 500;
   background: var(--surface);
 }
 
@@ -295,7 +295,7 @@ svg.icon-stroke {
 
 .feed-item h2 {
   font-size: 1.125rem;
-  font-weight: 550;
+  font-weight: 600;
   letter-spacing: -0.018em;
   line-height: 1.5rem;
 }
@@ -1020,7 +1020,7 @@ details[open] > .comment-info > .closed-label {
   .feed-item h2 {
     font-size: 1.0625rem;
     line-height: 1.375rem;
-    font-weight: 450;
+    font-weight: 500;
   }
 
   .story-source {

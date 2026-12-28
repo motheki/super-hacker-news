@@ -1,12 +1,13 @@
-import { Geist, Geist_Mono } from "next/font/google";
+import { IBM_Plex_Serif, IBM_Plex_Mono } from "next/font/google";
 
-const geist = Geist({
+const plexSerif = IBM_Plex_Serif({
+  weight: ["400", "500", "600", "700"],
   subsets: ["latin"],
-  fallback: ["system-ui", "sans-serif"],
-  variable: "--font-sans",
+  fallback: ["Georgia", "serif"],
+  variable: "--font-serif",
 });
 
-const geistMono = Geist_Mono({
+const plexMono = IBM_Plex_Mono({
   weight: "400",
   // The adjusted fallback uses proportional Arial, which breaks code alignment.
   adjustFontFallback: false,
@@ -15,4 +16,4 @@ const geistMono = Geist_Mono({
   preload: false,
 });
 
-export const fontClasses = `${geist.variable} ${geistMono.variable}`;
+export const fontClasses = `${plexSerif.variable} ${plexMono.variable}`;
