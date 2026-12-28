@@ -13,6 +13,7 @@ const ALLOWED_METHODS = "GET, HEAD";
 function checkRequest(request: Request, url: URL) {
   const hostRedirect = redirectHost(url);
   if (hostRedirect) return hostRedirect;
+  if (request.method === "POST" && /^\/post\/[1-9]\d*\/replies$/u.test(url.pathname)) return null;
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { headers: { allow: ALLOWED_METHODS }, status: 405 });
   }

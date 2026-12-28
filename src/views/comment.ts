@@ -58,3 +58,25 @@ export function comments(
     }),
   );
 }
+
+// The browser keeps existing threads in place. Send one sanitized article per
+// missing ID, parents first, even if a new reply contains already visible children.
+export function missingReplies(items: readonly Comment[], known: ReadonlySet<number>) {
+  const replies: { id: number; parentId?: number; html: string }[] = [];
+  function visit(siblings: readonly Comment[], parentId?: number, rootId?: number) {
+    for (const item of siblings) {
+      const root = rootId ?? item.id;
+      if (!known.has(item.id)) {
+        replies.push({
+          id: item.id,
+          parentId,
+          html: comment({ ...item, comments: [], comments_count: 0 }, { parentId, rootId: root })
+            .value,
+        });
+      }
+      visit(item.comments, item.id, root);
+    }
+  }
+  visit(items);
+  return replies;
+}

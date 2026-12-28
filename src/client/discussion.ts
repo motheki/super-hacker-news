@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { verifyReplies } from "./replies";
 
 // A pixel offset alone is unreliable while offscreen threads have estimated heights.
 function rememberPosition() {
@@ -13,7 +14,7 @@ function rememberPosition() {
   history.replaceState({ ...history.state, position }, "");
 }
 
-export function DiscussionPosition() {
+export function DiscussionPosition({ verifyPostId }: { verifyPostId?: number }) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -44,7 +45,12 @@ export function DiscussionPosition() {
           scrollBy(0, comment.getBoundingClientRect().top - position.top);
         });
     }
+    if (verifyPostId !== undefined) {
+      void verifyReplies(verifyPostId, signal).catch(() => {
+        // Keep the readable snapshot on a timeout, navigation or provider failure.
+      });
+    }
     return () => controller.abort();
-  }, []);
+  }, [verifyPostId]);
   return null;
 }

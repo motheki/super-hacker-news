@@ -6,6 +6,7 @@ import { toOfficialPost, type OfficialItem } from "./codec";
 import { readablePost } from "./discussion";
 import { getOfficialItem, getOfficialPost, getOfficialPostSummary } from "./official";
 
+const SHORTCUT_MS = 500;
 const BULK_HEAD_START_MS = 250;
 // In local replays a 103-reply race spent 122 extra reads to save only 7%.
 // Reserve larger walks for actual bulk failures.
@@ -15,6 +16,7 @@ const MAX_REALTIME_READS = 500;
 const MAX_MISSING_ROOTS = 4;
 const ROOT_REPAIR_MS = 150;
 const SNAPSHOT_GRACE_MS = 500;
+const BACKGROUND_GRACE_MS = 2_000;
 
 interface Selection {
   provider: "official" | "hackerwebapp" | "hnpwa" | "firebase-websocket";
@@ -56,7 +58,11 @@ async function fillMissingRoots(root: OfficialItem, selected: Selection, budget:
 
 // Only a verified result can win immediately. Allow a short window for a
 // better snapshot when the first usable tree trails the official count.
-async function bestSnapshot(a: Promise<Selection | null>, b: Promise<Selection | null>) {
+async function bestSnapshot(
+  a: Promise<Selection | null>,
+  b: Promise<Selection | null>,
+  graceMs: number,
+) {
   const first = await Promise.race([a, b]);
   if (!first) {
     const [left, right] = await Promise.all([a, b]);
@@ -65,7 +71,7 @@ async function bestSnapshot(a: Promise<Selection | null>, b: Promise<Selection |
   if (!first.post.commentsLagging) return first;
 
   const deadline = Promise.withResolvers<null>();
-  const timer = setTimeout(() => deadline.resolve(null), SNAPSHOT_GRACE_MS);
+  const timer = setTimeout(() => deadline.resolve(null), graceMs);
   try {
     const both = await Promise.race([Promise.all([a, b]), deadline.promise]);
     const other = both?.find((item) => item !== first);
@@ -101,20 +107,55 @@ async function selectDiscussion(
   ]);
 }
 
-export async function fetchPostTarget(postId: number, budget = new RequestBudget()) {
+export async function fetchPostTarget(
+  postId: number,
+  budget = new RequestBudget(),
+  mode: "initial" | "verified" = "verified",
+) {
   const start = performance.now();
   const controller = new AbortController();
   const { signal } = controller;
-  // Handle a fast rejection even while the Firebase request is pending.
-  const bulk = getHackerWebPost(postId, budget, signal).catch(() => undefined);
-  // Reserve a request for the authoritative story, even on a tight budget.
-  const alternate = budget.canTake(2)
-    ? getHnpwaPost(postId, budget, signal).catch(() => null)
+  // Share this request with the verified fallback if HNPWA misses its head start.
+  // Always reserve a request for Firebase, including on a reduced budget.
+  const hnpwa = budget.canTake(2)
+    ? getHnpwaPost(postId, budget, signal)
+        .then((candidate) => {
+          if (signal.aborted || candidate?.id !== postId) return null;
+          const tree = readablePost(candidate);
+          return tree ? { candidate, tree } : null;
+        })
+        .catch(() => null)
+    : Promise.resolve(null);
+  if (mode === "initial") {
+    const deadline = Promise.withResolvers<null>();
+    const timer = setTimeout(() => deadline.resolve(null), SHORTCUT_MS);
+    const first = await Promise.race([hnpwa, deadline.promise]).finally(() => clearTimeout(timer));
+    if (
+      first?.tree.post.comments_count &&
+      first.candidate.title.trim() &&
+      first.candidate.user.trim()
+    ) {
+      console.info(
+        JSON.stringify({
+          event: "hn.post_selection",
+          postId,
+          provider: "hnpwa-shortcut",
+          durationMs: performance.now() - start,
+          ...budget.snapshot(),
+        }),
+      );
+      return { kind: "post", post: first.tree.post, needsVerification: true } as const;
+    }
+  }
+
+  const rootRequest = getOfficialItem(postId, budget);
+  const hackerWeb = budget.canTake(1)
+    ? getHackerWebPost(postId, budget, signal).catch(() => undefined)
     : Promise.resolve(null);
   let provider = "official";
   let commentsLagging = false;
   try {
-    const root = await getOfficialItem(postId, budget);
+    const root = await rootRequest;
     if (!root) return null;
     if (!isRootItemType(root.type)) {
       controller.abort();
@@ -136,12 +177,13 @@ export async function fetchPostTarget(postId: number, budget = new RequestBudget
     const verify = (
       candidate: Awaited<ReturnType<typeof getHackerWebPost>> | undefined,
       source: "hackerwebapp" | "hnpwa",
+      prepared?: NonNullable<ReturnType<typeof readablePost>>,
     ): Selection | null => {
       if (signal.aborted) return null;
       if (root.descendants === undefined || candidate?.id !== postId) return null;
       const topLevel = new Set(root.kids);
       if (!candidate.comments.every((c) => topLevel.has(c.id))) return null;
-      const tree = readablePost(candidate);
+      const tree = prepared ?? readablePost(candidate);
       if (!tree?.post.comments_count || tree.accountedCount > root.descendants) return null;
       // Providers cache whole trees while Firebase's count keeps advancing.
       // For an older snapshot, require every advertised node, including tombstones.
@@ -158,8 +200,18 @@ export async function fetchPostTarget(postId: number, budget = new RequestBudget
         },
       };
     };
+    // When both trees arrived before Firebase, check HNPWA first and skip
+    // sanitizing the second tree if we already have a complete discussion.
+    let hnpwaVerified = false;
     const snapshot = bestSnapshot(
-      bulk.then(async (candidate) => {
+      hnpwa.then((result) => {
+        if (!result) return null;
+        const selection = verify(result.candidate, "hnpwa", result.tree);
+        hnpwaVerified = selection !== null && !selection.post.commentsLagging;
+        return selection;
+      }),
+      hackerWeb.then(async (candidate) => {
+        if (hnpwaVerified) return null;
         // Retry only when there is no affordable Firebase fallback.
         if (candidate === undefined && !canUseRest && !canUseSocket && budget.canTake(1)) {
           candidate = await getHackerWebPost(postId, budget, signal, LARGE_THREAD_RETRY_MS).catch(
@@ -168,7 +220,7 @@ export async function fetchPostTarget(postId: number, budget = new RequestBudget
         }
         return verify(candidate, "hackerwebapp");
       }),
-      alternate.then((candidate) => verify(candidate, "hnpwa")),
+      mode === "verified" ? BACKGROUND_GRACE_MS : SNAPSHOT_GRACE_MS,
     );
     const preferred = canUseRest
       ? snapshot.then((result) => (result?.post.commentsLagging ? null : result))
@@ -180,7 +232,6 @@ export async function fetchPostTarget(postId: number, budget = new RequestBudget
       let tree: Post | null;
       try {
         if (canUseSocket) {
-          // Pay the socket setup cost only if there is no usable snapshot.
           provider = "firebase-websocket";
           const { getRealtimePost } = await import("./realtime");
           budget.take();
@@ -203,12 +254,16 @@ export async function fetchPostTarget(postId: number, budget = new RequestBudget
       // but keep reachable replies if moderation or API lag prevents a match.
       if (post.comments_count < (root.descendants ?? 0)) {
         const complete = await preferred;
-        if (complete) return complete;
+        if (
+          complete &&
+          (!complete.post.commentsLagging || complete.post.comments_count >= post.comments_count)
+        )
+          return complete;
       }
       return { provider: canUseSocket ? "firebase-websocket" : "official", post };
     };
 
-    const selected =
+    let selected =
       canUseRest && root.descendants !== undefined && size <= MAX_RACED_REPLIES
         ? await selectDiscussion(
             preferred,
@@ -216,6 +271,12 @@ export async function fetchPostTarget(postId: number, budget = new RequestBudget
             Math.max(0, start + BULK_HEAD_START_MS - performance.now()),
           )
         : ((await preferred) ?? (await walk()));
+    // A reader already has the quick page. Give a bounded live walk a chance
+    // to recover nested replies when both bulk providers trail Firebase.
+    if (mode === "verified" && canUseSocket && selected.post.commentsLagging) {
+      const live = await walk().catch(() => null);
+      if (live && live.post.comments_count > selected.post.comments_count) selected = live;
+    }
     provider = selected.provider;
     controller.abort();
     const post = await fillMissingRoots(root, selected, budget);

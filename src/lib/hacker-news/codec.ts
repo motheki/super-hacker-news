@@ -59,6 +59,8 @@ function parseAggregatedComment(value: unknown): ParsedComment | null {
   if (
     !isRecord(value) ||
     typeof value.id !== "number" ||
+    !Number.isSafeInteger(value.id) ||
+    value.id <= 0 ||
     !optionalString(value.user) ||
     !optionalNumber(value.time) ||
     !optionalString(value.time_ago) ||
@@ -102,6 +104,9 @@ export function parseAggregatedPost(value: unknown): (Post & { reportedCount?: n
   if (
     !isRecord(value) ||
     typeof value.id !== "number" ||
+    value.type === "comment" ||
+    value.deleted === true ||
+    value.dead === true ||
     typeof value.title !== "string" ||
     typeof value.points !== "number" ||
     typeof value.user !== "string" ||

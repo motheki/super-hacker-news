@@ -33,13 +33,18 @@ export async function getTopicItems(topic: AvailableTopic, page: number) {
   return snapshot(items, getFeedCache(topic.name, page));
 }
 
-export async function getPostTarget(itemId: number) {
+// Include the loading mode in the remote key. A shortcut must never verify itself.
+export async function getPostTarget(itemId: number, mode: "initial" | "verified" = "verified") {
   "use cache: remote";
-  const target = await fetchPostTarget(itemId);
+  const target = await fetchPostTarget(itemId, new RequestBudget(), mode);
   if (!target) throw new DataMissingError();
   const policy =
     target.kind === "post"
-      ? getPostCache(target.post.time, Math.floor(Date.now() / 1_000), target.post.commentsLagging)
+      ? getPostCache(
+          target.post.time,
+          Math.floor(Date.now() / 1_000),
+          "needsVerification" in target || target.post.commentsLagging,
+        )
       : USER_CACHE;
   return snapshot(target, policy);
 }

@@ -13,7 +13,7 @@ export default async function PostPage({ params }: PageProps<"/post/[postId]">) 
   const postId = parsePostId((await params).postId);
   if (postId === null) notFound();
 
-  const data = await loadPageData(() => getPostTarget(postId));
+  const data = await loadPageData(() => getPostTarget(postId, "initial"));
   if (data === undefined) return <Unavailable />;
   const target = data.value;
   if (target.kind === "redirect") redirect(`/post/${target.rootId}#comment-${postId}`);
@@ -47,7 +47,7 @@ export default async function PostPage({ params }: PageProps<"/post/[postId]">) 
       structuredData={structuredData}
     >
       <Content markup={postContent(post)} />
-      <DiscussionPosition />
+      <DiscussionPosition verifyPostId={"needsVerification" in target ? post.id : undefined} />
     </Page>
   );
 }

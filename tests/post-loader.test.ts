@@ -93,7 +93,7 @@ test("a fast verified tree uses three requests and caches only sanitized replies
   strictEqual(result.post.title, "Story");
   strictEqual(result.post.comments[0]?.content, undefined);
   deepStrictEqual(result.post.comments[0]?.segments, [{ kind: "html", html: "HackerWeb" }]);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
 });
 
 test("a stalled bulk request is cancelled after a successful Firebase walk", async () => {
@@ -111,7 +111,7 @@ test("a stalled bulk request is cancelled after a successful Firebase walk", asy
   ok(result?.kind === "post");
   strictEqual(result.post.comments_count, 1);
   strictEqual(cancelled, true);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, 2]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", 2]);
 });
 
 test("a late verified tree cancels an in-flight walk", async () => {
@@ -173,10 +173,10 @@ test("a mismatched tree falls back without accepting partial replies or overrunn
     async (id) => Response.json(id === 1 ? story : { ...reply, parent: 99 }),
   );
   await rejects(fetchPostTarget(1), /incomplete/u);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, 2]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", 2]);
   requests.length = 0;
   await rejects(fetchPostTarget(1, new RequestBudget(2)), /budget/u);
-  deepStrictEqual(requests, ["bulk", 1]);
+  deepStrictEqual(requests, ["hnpwa", 1]);
 });
 
 test("a large discussion waits for HackerWeb without speculating on a Firebase walk", async () => {
@@ -195,7 +195,7 @@ test("a large discussion waits for HackerWeb without speculating on a Firebase w
   const result = await fetchPostTarget(1);
   ok(result?.kind === "post");
   strictEqual(result.post.comments_count, 81);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
 });
 
 test("a busy discussion can use an older HackerWeb snapshot within the Worker limit", async () => {
@@ -205,8 +205,8 @@ test("a busy discussion can use an older HackerWeb snapshot within the Worker li
     async () => Response.json({ ...bulk, comments, comments_count: comments.length }),
     async () => Response.json(root),
   );
-  const result = await fetchPostTarget(1);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, 150]);
+  const result = await fetchPostTarget(1, new RequestBudget(), "initial");
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", 150]);
   ok(result?.kind === "post");
   strictEqual(result.post.title, story.title);
   strictEqual(result.post.comments_count, 148);
@@ -227,7 +227,7 @@ test("an unusable large snapshot falls back to one request-scoped Firebase conne
   const budget = new RequestBudget();
   const result = await fetchPostTarget(1, budget);
   ok(result?.kind === "post");
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
   strictEqual(budget.snapshot().subrequestsUsed, 4);
   deepStrictEqual(
     realtimeReads,
@@ -258,7 +258,7 @@ test("a discussion larger than the realtime limit skips the socket", async () =>
     async () => Response.json({ ...story, descendants: 501 }),
   );
   await rejects(fetchPostTarget(1), /budget/u);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
   strictEqual(realtimeReads.length, 0);
 });
 
@@ -272,11 +272,12 @@ test("a limited budget does not make invalid or truncated snapshots usable", asy
     { ...bulk, comments_count: 1, comments: [{ ...bulk.comments[0], deleted: true }] },
   ]) {
     const requests = providers(
-      async () => Response.json(candidate),
+      async () => Response.json(null),
       async () => Response.json({ ...story, descendants: 149 }),
+      async () => Response.json(candidate),
     );
     await rejects(fetchPostTarget(1, new RequestBudget(2)), /budget/u);
-    deepStrictEqual(requests, ["bulk", 1]);
+    deepStrictEqual(requests, ["hnpwa", 1]);
   }
 });
 
@@ -292,7 +293,7 @@ test("hidden descendants cannot push the default walk past 50 requests", async (
   const result = await fetchPostTarget(1);
   ok(result?.kind === "post");
   strictEqual(result.post.commentsLagging, true);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, ...kids]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", ...kids]);
 });
 
 test("a runtime subrequest limit also stops the walk without a retry", async () => {
@@ -306,7 +307,7 @@ test("a runtime subrequest limit also stops the walk without a retry", async () 
   const result = await fetchPostTarget(1);
   ok(result?.kind === "post");
   strictEqual(result.post.commentsLagging, true);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, 2]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", 2]);
 });
 
 test("a walk that fits takes priority over a lagging snapshot", async () => {
@@ -319,7 +320,7 @@ test("a walk that fits takes priority over a lagging snapshot", async () => {
   ok(result?.kind === "post");
   strictEqual(result.post.comments_count, 2);
   ok(!result.post.commentsLagging);
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, 2, 3]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", 2, 3]);
 });
 
 test("children start before a slow sibling finishes and concurrent work stays bounded", async () => {
@@ -343,6 +344,41 @@ test("children start before a slow sibling finishes and concurrent work stays bo
     loadDescendants(story, async () => ({ ...reply, kids: [1] })),
     /Duplicate/u,
   );
+});
+
+test("HNPWA starts first and wins when both trees are ready before Firebase", async () => {
+  const root = Promise.withResolvers<Response>();
+  const requests = providers(
+    async () => Response.json(bulk),
+    () => root.promise,
+    async () => Response.json({ ...bulk, comments: [{ id: 2, content: "HNPWA", comments: [] }] }),
+  );
+  const result = fetchPostTarget(1);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
+  await Bun.sleep(1);
+  root.resolve(Response.json(story));
+  const selected = await result;
+  ok(selected?.kind === "post");
+  strictEqual(selected.post.title, story.title);
+  deepStrictEqual(selected.post.comments[0]?.segments, [{ kind: "html", html: "HNPWA" }]);
+});
+
+test("a stalled HNPWA request does not delay a verified HackerWeb response", async () => {
+  let cancelled = false;
+  providers(
+    async () => Response.json(bulk),
+    async () => Response.json(story),
+    (signal) => {
+      signal.addEventListener("abort", () => {
+        cancelled = true;
+      });
+      return pending(signal);
+    },
+  );
+  const result = await fetchPostTarget(1);
+  ok(result?.kind === "post");
+  strictEqual(cancelled, true);
+  deepStrictEqual(result.post.comments[0]?.segments, [{ kind: "html", html: "HackerWeb" }]);
 });
 
 test("verified HNPWA replies cancel a stalled HackerWeb request", async () => {
@@ -379,7 +415,7 @@ test("a fast but stale HNPWA tree cannot displace a complete or more recent tree
     ok(result?.kind === "post");
     strictEqual(result.post.comments_count, 60);
     strictEqual(result.post.commentsLagging, descendants === 61);
-    strictEqual(realtimeReads.length, 0);
+    strictEqual(realtimeReads.length, descendants === 60 ? 0 : 60);
   }
 });
 
@@ -401,7 +437,7 @@ test("a matching count can lag new top-level IDs, which are checked, ranked and 
   );
   const result = await fetchPostTarget(1);
   ok(result?.kind === "post");
-  deepStrictEqual(requests, ["bulk", "hnpwa", 1, 3, 4, 5, 6]);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk", 3, 4, 5, 6]);
   deepStrictEqual(
     result.post.comments.map((item: Comment) => item.id),
     [3, 2],
@@ -433,7 +469,7 @@ test("optional replies cannot exhaust the slot reserved for the story or overrun
     ok(result?.kind === "post");
     strictEqual(result.post.comments_count, 1);
     strictEqual(budget.snapshot().subrequestsUsed, limit);
-    deepStrictEqual(requests, limit === 2 ? ["bulk", 1] : ["bulk", "hnpwa", 1]);
+    deepStrictEqual(requests, limit === 2 ? ["hnpwa", 1] : ["hnpwa", 1, "bulk"]);
   }
 });
 
@@ -446,7 +482,7 @@ test("a usable snapshot survives a stalled alternative on a large thread", async
       });
       return pending(signal);
     },
-    async () => Response.json({ ...story, descendants: 150 }),
+    async () => Response.json({ ...story, descendants: 501 }),
     async () => Response.json({ ...bulk, comments_count: 1 }),
   );
   const result = await fetchPostTarget(1);
@@ -455,4 +491,134 @@ test("a usable snapshot survives a stalled alternative on a large thread", async
   strictEqual(result.post.commentsLagging, true);
   strictEqual(cancelled, true);
   strictEqual(realtimeReads.length, 0);
+});
+
+test("a populated HNPWA shortcut renders before any verification request", async () => {
+  const requests = providers(
+    pending,
+    async () => {
+      throw new Error("unexpected Firebase request");
+    },
+    async () => Response.json(bulk),
+  );
+  const result = await fetchPostTarget(1, new RequestBudget(), "initial");
+  ok(result?.kind === "post" && "needsVerification" in result);
+  strictEqual(result.post.comments_count, 1);
+  ok(!postContent(result.post).value.includes("unsafe()"));
+  deepStrictEqual(requests, ["hnpwa"]);
+});
+
+test("empty, mismatched, hidden and invalid shortcuts use the verified loader", async () => {
+  for (const candidate of [
+    null,
+    { ...bulk, id: 99 },
+    { ...bulk, type: "comment" },
+    { ...bulk, comments: [] },
+    { ...bulk, comments: [...bulk.comments, ...bulk.comments] },
+    { ...bulk, comments: [{ ...bulk.comments[0], dead: true }] },
+  ]) {
+    const requests = providers(
+      async () => Response.json(bulk),
+      async () => Response.json(story),
+      async () => Response.json(candidate),
+    );
+    const result = await fetchPostTarget(1, new RequestBudget(), "initial");
+    ok(result?.kind === "post" && !("needsVerification" in result));
+    strictEqual(result.post.title, story.title);
+    deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
+  }
+});
+
+test("a stalled shortcut falls back and cancels its single HNPWA request", async () => {
+  let aborted = false;
+  const requests = providers(
+    async () => Response.json(bulk),
+    async () => Response.json(story),
+    (signal) => {
+      signal.addEventListener("abort", () => {
+        aborted = true;
+      });
+      return pending(signal);
+    },
+  );
+  const result = await fetchPostTarget(1, new RequestBudget(), "initial");
+  ok(result?.kind === "post" && !("needsVerification" in result));
+  strictEqual(aborted, true);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
+});
+
+test("verified updates include only missing IDs in parent-first order, even under a known reply", async () => {
+  const { missingReplies } = await import("../src/views/comment");
+  const child = (id: number, comments: Comment[] = []) => ({
+    id,
+    content: "reply<script>bad()</script>",
+    comments,
+  });
+  const tree = [child(2, [child(3, [child(4), child(5)])]), child(6)];
+  const updates = missingReplies(tree, new Set([2, 4]));
+  deepStrictEqual(
+    updates.map(({ id, parentId }) => [id, parentId]),
+    [
+      [3, 2],
+      [5, 3],
+      [6, undefined],
+    ],
+  );
+  ok(
+    updates.every(({ html }) => !html.includes("bad()") && html.match(/<article/gu)?.length === 1),
+  );
+  ok(updates[1]?.html.includes('href="#comment-2">root'));
+  deepStrictEqual(missingReplies(tree, new Set([2, 3, 4, 5, 6])), []);
+});
+
+test("background verification fills a lagging snapshot over a bounded Firebase connection", async () => {
+  const kids = Array.from({ length: 55 }, (_, i) => i + 2);
+  const requests = providers(
+    async () => Response.json({ ...bulk, comments_count: 1 }),
+    async () => Response.json({ ...story, descendants: kids.length, kids }),
+    async () => Response.json({ ...bulk, comments_count: 1 }),
+  );
+  const result = await fetchPostTarget(1, new RequestBudget(), "verified");
+  ok(result?.kind === "post" && !("needsVerification" in result));
+  strictEqual(result.post.comments_count, 55);
+  strictEqual(realtimeReads.length, 55);
+  strictEqual(disconnected.length, 1);
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
+});
+
+test("the replies route validates IDs, verifies against Firebase and never repeats known comments", async () => {
+  await mock.module("next/cache", () => ({ cacheLife: () => {} }));
+  const { POST } = await import("../src/app/post/[postId]/replies/route");
+  const requests = providers(
+    async () =>
+      Response.json({
+        ...bulk,
+        comments: [...bulk.comments, { id: 3, content: "new<script>bad()</script>", comments: [] }],
+      }),
+    async () => Response.json({ ...story, descendants: 2, kids: [2, 3] }),
+    async () => Response.json({ ...bulk, comments_count: 1 }),
+  );
+  const send = (body: string) =>
+    POST(
+      new Request("https://superhn.org/post/1/replies", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body,
+      }),
+      { params: Promise.resolve({ postId: "1" }) },
+    );
+  strictEqual((await send('["2"]')).status, 400);
+  strictEqual((await send(" ".repeat(131_073))).status, 413);
+  strictEqual(requests.length, 0);
+  const result = await send("[2]");
+  strictEqual(result.status, 200);
+  strictEqual(result.headers.get("cache-control"), "no-store");
+  const data = (await result.json()) as { replies: { id: number; html: string }[] };
+  deepStrictEqual(
+    data.replies.map((r) => r.id),
+    [3],
+  );
+  ok(!data.replies[0]?.html.includes("bad()"));
+  deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
+  strictEqual((await send("[2,3]")).status, 204);
 });
