@@ -1,6 +1,5 @@
 const ACTIVE_POST_SECONDS = 86_400;
 const ARCHIVED_POST_SECONDS = 30 * ACTIVE_POST_SECONDS;
-const BROWSER_MAX_AGE_SECONDS = 15;
 
 /** Edge cache lifetime in seconds: fresh for `maxAge`, then served stale for `swr` while revalidating. */
 export interface CachePolicy {
@@ -32,10 +31,18 @@ const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 30, swr: 15 };
 const SETTLED_POST_CACHE: CachePolicy = { maxAge: 120, swr: 60 };
 const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 1_200, swr: 120 };
 
-export const HTML_CACHE_CONTROL = `public, max-age=${BROWSER_MAX_AGE_SECONDS}` as const;
-
-export const edgeCacheControl = ({ maxAge, swr }: CachePolicy) =>
-  `public, max-age=${maxAge}, stale-while-revalidate=${swr}, stale-if-error=300`;
+/** Documents use a short browser lifetime. Fragments and metadata can use the full TTL. */
+export function setCacheHeaders(
+  headers: Headers,
+  { maxAge, swr }: CachePolicy,
+  browserMaxAge = maxAge,
+) {
+  headers.set("cache-control", `public, max-age=${Math.min(browserMaxAge, maxAge)}`);
+  headers.set(
+    EDGE_CACHE_HEADER,
+    `public, max-age=${maxAge}, stale-while-revalidate=${swr}, stale-if-error=300`,
+  );
+}
 
 export function getPostCache(postTime: number, now: number): CachePolicy {
   const age = Math.max(0, now - postTime);

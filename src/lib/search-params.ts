@@ -52,13 +52,18 @@ export function readSearchParams(params: URLSearchParams): SearchParams | null {
 }
 
 /** Build a /search URL that omits default values, so equal searches share a cache entry. */
-export function searchHref(params: Partial<SearchParams>) {
+export function searchHref(
+  params: Partial<SearchParams>,
+  path: "/search" | "/search/suggest" = "/search",
+) {
   const search = new URLSearchParams();
   if (params.query) search.set("q", params.query);
-  if (params.sort !== undefined && params.sort !== "relevance") search.set("sort", params.sort);
+  if (path === "/search" && params.sort !== undefined && params.sort !== "relevance")
+    search.set("sort", params.sort);
   if (params.range !== undefined && params.range !== "all") search.set("range", params.range);
-  if (params.page !== undefined && params.page > 1) search.set("page", String(params.page));
+  if (path === "/search" && params.page !== undefined && params.page > 1)
+    search.set("page", String(params.page));
   const value = search.toString();
 
-  return value.length > 0 ? `/search?${value}` : "/search";
+  return value.length > 0 ? `${path}?${value}` : path;
 }

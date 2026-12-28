@@ -7,7 +7,6 @@ import {
   fetchUser,
 } from "~/lib/hacker-news";
 import { RequestBudget } from "~/lib/hacker-news/budget";
-import { officialProvider } from "~/lib/hacker-news/official";
 import { PostUnavailableError } from "~/lib/hacker-news/post-loader";
 import { resolvePostTarget } from "~/lib/post-target";
 
@@ -34,13 +33,8 @@ function logPostLoad(postId: number, providerDurationMs: number, commentsCount: 
   );
 }
 
-export async function getTopicItems(topic: string, page: number, scheduled = false) {
+export async function getTopicItems(topic: string, page: number) {
   try {
-    if (scheduled) {
-      const items = await officialProvider.getTopics(topic, page, new RequestBudget());
-      if (!items?.length) throw new Error("No stories in official feed");
-      return items;
-    }
     return await fetchTopicItems(topic, page);
   } catch (error) {
     throw new DataUnavailableError("The feed providers are unavailable", {
@@ -49,7 +43,7 @@ export async function getTopicItems(topic: string, page: number, scheduled = fal
   }
 }
 
-export async function getPostTarget(itemId: number, scheduled = false) {
+export async function getPostTarget(itemId: number) {
   const start = performance.now();
   const budget = new RequestBudget();
   const loadItem = async (currentId: number) => {
@@ -65,7 +59,7 @@ export async function getPostTarget(itemId: number, scheduled = false) {
 
   try {
     const target = await resolvePostTarget(itemId, loadItem, (currentId) =>
-      fetchPost(currentId, budget, scheduled),
+      fetchPost(currentId, budget),
     );
     logPostLoad(
       target.kind === "post" ? target.post.id : target.kind === "redirect" ? target.rootId : itemId,

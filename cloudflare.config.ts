@@ -1,4 +1,4 @@
-import { bindings, defineConfig, exports, triggers } from "cf/config";
+import { bindings, defineConfig, exports } from "cf/config";
 import * as entrypoint from "./src/index.ts" with { type: "cf-worker" };
 
 export default defineConfig(({ isPreview }) => ({
@@ -24,8 +24,8 @@ export default defineConfig(({ isPreview }) => ({
     },
     env: { ASSETS: bindings.assets() },
     workersDev: true,
-    // Workers Previews reject Build Output containing production triggers.
-    ...(!isPreview && { triggers: [triggers.scheduled({ schedule: "*/20 * * * *" })] }),
+    // Explicitly clear the former cache warmer on production deployments.
+    ...(!isPreview && { triggers: [] }),
     // Keep host redirects and static assets outside the shared page cache.
     exports: {
       Renderer: exports.worker({ cache: { enabled: true } }),

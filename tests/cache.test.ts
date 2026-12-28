@@ -1,0 +1,53 @@
+import { strictEqual } from "node:assert";
+import { test } from "node:test";
+import {
+  EDGE_CACHE_HEADER,
+  getFeedCache,
+  getPostCache,
+  SEARCH_CACHE,
+  setCacheHeaders,
+} from "../src/lib/cache";
+import { canonicalRoute } from "../src/lib/route";
+
+void test("feed lifetimes follow the rate of change", () => {
+  strictEqual(getFeedCache("new", 1).maxAge, 15);
+  strictEqual(getFeedCache("top", 1).maxAge, 20);
+  strictEqual(getFeedCache("top", 2).maxAge, 60);
+  strictEqual(getFeedCache("ask", 1).maxAge, 60);
+});
+
+void test("discussion freshness changes at one and thirty days", () => {
+  const day = 86_400;
+  strictEqual(getPostCache(0, day - 1).maxAge, 30);
+  strictEqual(getPostCache(0, day).maxAge, 120);
+  strictEqual(getPostCache(0, 30 * day).maxAge, 1200);
+});
+
+void test("search documents and fragments share edge freshness but differ in the browser", () => {
+  const headers = new Headers();
+  setCacheHeaders(headers, SEARCH_CACHE, 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=15");
+  const edge = headers.get(EDGE_CACHE_HEADER);
+  strictEqual(edge, "public, max-age=60, stale-while-revalidate=30, stale-if-error=300");
+  setCacheHeaders(headers, SEARCH_CACHE);
+  strictEqual(headers.get("cache-control"), "public, max-age=60");
+  strictEqual(headers.get(EDGE_CACHE_HEADER), edge);
+});
+
+void test("search keys keep meaningful filters and leave invalid pages for the route to reject", () => {
+  const canonical = (path: string) => canonicalRoute(new URL(path, "https://superhn.org"));
+  strictEqual(
+    canonical("/search?range=all&q=%20new%20york%20&sort=relevance&page=1"),
+    "/search?q=new+york",
+  );
+  strictEqual(
+    canonical("/search?range=day&page=2&sort=date&q=js"),
+    "/search?q=js&sort=date&range=day&page=2",
+  );
+  strictEqual(
+    canonical("/search/suggest?q=js&sort=date&page=2&range=day"),
+    "/search/suggest?q=js&range=day",
+  );
+  strictEqual(canonical("/search?q=js&sort=date&range=day&page=2"), null);
+  strictEqual(canonical("/search?q=js&page=0"), null);
+});

@@ -2,8 +2,7 @@ import { WorkerEntrypoint } from "cloudflare:workers";
 import app from "vinext/server/app-router-entry";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
 import { renderPage } from "~/lib/page-response";
-import { redirectHttp, redirectLegacy } from "~/lib/redirect";
-import { REFRESH_HEADER, refreshPages } from "~/lib/refresh";
+import { redirectHost } from "~/lib/redirect";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
@@ -11,12 +10,9 @@ import { notFound, redirect, serverError } from "~/routes/respond";
 
 const ALLOWED_METHODS = "GET, HEAD";
 
-async function handle(
-  request: Request,
-  url: URL,
-  env: Env,
-  ctx: ExecutionContext,
-): Promise<Response> {
+function checkRequest(request: Request, url: URL) {
+  const hostRedirect = redirectHost(url);
+  if (hostRedirect) return hostRedirect;
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { headers: { allow: ALLOWED_METHODS }, status: 405 });
   }
@@ -29,9 +25,17 @@ async function handle(
     return notFound();
   }
 
-  const canonical = request.headers.get("rsc") === "1" ? null : canonicalRoute(url);
-  if (canonical !== null) return redirect(canonical, 308);
+  if (request.headers.get("rsc") === "1") return null;
+  const canonical = canonicalRoute(url);
+  return canonical === null ? null : redirect(canonical, 308);
+}
 
+async function handle(
+  request: Request,
+  url: URL,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const start = performance.now();
   const response = await renderPage(request, () => app.fetch(request, env, ctx));
   if (response.status === 500) return serverError();
@@ -55,11 +59,11 @@ async function handle(
 }
 
 /** Apply the response policy shared by every route: security headers, and no caching of failures. */
-function finish(response: Response, isHttps: boolean) {
+function finish(response: Response, isHttps: boolean, cacheable = false) {
   const secured = secureResponse(response, isHttps);
-  if (!response.ok) secured.headers.set("cache-control", NO_STORE);
-  // With the Worker cache enabled, Cloudflare caches GET responses that declare no intent.
-  if (!response.ok || !secured.headers.has(EDGE_CACHE_HEADER)) {
+  // Workers Cache can store responses by default. Only cache explicit successes.
+  if (!cacheable || response.status !== 200 || !secured.headers.has(EDGE_CACHE_HEADER)) {
+    secured.headers.set("cache-control", NO_STORE);
     secured.headers.set(EDGE_CACHE_HEADER, NO_STORE);
   }
 
@@ -82,25 +86,17 @@ async function render(request: Request, env: Env, ctx: ExecutionContext) {
     response = serverError();
   }
 
-  return finish(response, url.protocol === "https:");
+  return finish(response, url.protocol === "https:", request.headers.get("rsc") !== "1");
 }
 
 export default {
-  async scheduled(_controller, _env, ctx) {
-    await refreshPages((request) => ctx.exports.Renderer.fetch(request));
-  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Workers Caching shares keys across hosts. Redirect before entering the cache.
-    const hostRedirect = redirectLegacy(url) ?? redirectHttp(url);
-    if (hostRedirect) return finish(hostRedirect, url.protocol === "https:");
+    const early = checkRequest(request, url);
+    if (early) return finish(early, url.protocol === "https:");
     // Share Top's cache entry and skip a network round trip on the home page.
-    const home = url.pathname === "/";
-    const target =
-      home || request.headers.has(REFRESH_HEADER)
-        ? new Request(home ? new URL("/top", url) : url, request)
-        : request;
-    if (target !== request) target.headers.delete(REFRESH_HEADER);
+    const target = url.pathname === "/" ? new Request(new URL("/top", url), request) : request;
     const start = performance.now();
     // Flight payloads vary by router state. Never look them up in the shared HTML cache.
     const response =
