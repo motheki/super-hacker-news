@@ -1,31 +1,38 @@
-import { html } from "~/lib/template";
-import { layout } from "~/views/layout";
+import { html, raw } from "~/lib/template";
+import styles from "~/styles/global.css?inline";
 
-export const notFoundPage = () =>
-  layout(
-    { path: "/404", title: "Not found" },
-    html`<section class="message-page">
-      <h1>404 — Not found</h1>
-      <a class="text-link" data-prefetch href="/top">Return to Super HN</a>
-    </section>`,
-  );
+// Standalone fallback for failures outside the React renderer.
+function message(title: string, heading: string, detail?: string) {
+  return html`<!doctype html>
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>${title} | Super HN</title>
+        <style>${raw(styles)}</style>
+      </head>
+      <body>
+        <main class="site-shell">
+          <section class="message-page">
+            <h1>${heading}</h1>
+            ${
+              detail &&
+              html`<p>${detail}</p>
+                <a class="text-link" href="">Try again</a>`
+            }
+            <a class="text-link" href="/top">Return to Super HN</a>
+          </section>
+        </main>
+      </body>
+    </html>`.value;
+}
 
+export const notFoundPage = () => message("Not found", "404 — Not found");
 export const errorPage = () =>
-  layout(
-    { path: "/500", title: "Error" },
-    html`<section class="message-page">
-      <h1>Something went wrong</h1>
-      <p>The application could not finish loading.</p>
-      <a class="text-link" href="">Try again</a>
-    </section>`,
-  );
-
+  message("Error", "Something went wrong", "The application could not finish loading.");
 export const unavailablePage = () =>
-  layout(
-    { path: "/503", title: "Temporarily unavailable" },
-    html`<section class="message-page">
-      <h1>Temporarily unavailable</h1>
-      <p>Hacker News could not be reached. Try again shortly.</p>
-      <a class="text-link" href="">Try again</a>
-    </section>`,
+  message(
+    "Temporarily unavailable",
+    "Temporarily unavailable",
+    "Hacker News could not be reached. Try again shortly.",
   );
