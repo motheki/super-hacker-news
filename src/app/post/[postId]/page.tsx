@@ -13,7 +13,7 @@ export default async function PostPage({ params }: PageProps<"/post/[postId]">) 
   const postId = parsePostId((await params).postId);
   if (postId === null) notFound();
 
-  const target = await loadPageData((scheduled) => getPostTarget(postId, scheduled));
+  const target = await loadPageData(() => getPostTarget(postId));
   if (target === undefined) return <Unavailable />;
   if (target.kind === "missing") notFound();
   if (target.kind === "redirect") redirect(`/post/${target.rootId}#comment-${postId}`);

@@ -47,6 +47,7 @@ bun run dev
 
 ```sh
 bun run check
+bun test
 bun run build
 bun run deploy
 ```
@@ -74,9 +75,13 @@ Follow the [vinext Workers Builds guide](https://vinext.dev/docs/deploying/cloud
 
 ## Rendering and freshness
 
-The default Worker entrypoint handles host and HTTPS redirects before calling the cached `Renderer` entrypoint. Cloudflare [shares cache keys across hostnames](https://developers.cloudflare.com/workers/cache/cache-keys/). The gateway sends `/` to the same cache entry as `/top`, saving a redirect. Static assets bypass both entrypoints. On a cache miss Vinext renders the page. `src/lib/page-response.ts` uses request-local storage to carry the cache lifetime, provider timing and retry status back to the Worker. React navigation requests (`RSC: 1`) bypass the shared document cache because their payloads vary by router state. The [vinext caching guide](https://vinext.dev/docs/guides/caching) distinguishes rendered responses from data. A public feed or discussion is identical for all readers at a given URL, so a hit can skip both rendering and upstream requests. The app keeps one freshness policy per response. Adding a second cache for the underlying stories could make a newly rendered page stale on arrival.
+The gateway handles redirects and invalid requests before the cached `Renderer` runs. It maps `/` to `/top` and normalizes search parameters so equivalent searches share an entry. Suggestions vary only by query and range. React navigation requests (`RSC: 1`) bypass the shared cache and return `no-store` because they depend on router state.
 
-[Workers Caching](https://developers.cloudflare.com/workers/cache/configuration/) uses `Cloudflare-CDN-Cache-Control` on the finished response. Each refresh reads upstream with `cache: "no-store"` so that another application cache cannot extend the lifetime. Every 20 minutes a [Cron Trigger](https://developers.cloudflare.com/workers/configuration/cron-triggers/) requests Top, New, Ask and Show through the cached Renderer using the official HN API. It also requests up to five distinct Top discussions with 1–30 replies through the verified API loaders. That limit keeps a complete item-by-item fallback affordable. Scheduled requests skip public HTML because HN rejected automated fetches with HTTP 419. Pool has no official API feed and refreshes on demand. The job warms the region where it runs and logs failures as `hn.refresh`. Other discussions and regions refresh on demand. Open tabs retain the reader’s position and content until navigation or reload. Browsers may reuse documents for 15 seconds and search suggestions for one minute.
+[Workers Cache](https://developers.cloudflare.com/workers/cache/configuration/) stores successful public responses on demand. An edge hit skips both rendering and provider calls. On a miss, vinext renders with fresh provider requests (`cache: "no-store"`). The page selects its policy before streaming, and `Cloudflare-CDN-Cache-Control` sets the edge lifetime independently of the browser. Active pages refresh in the background as readers visit them. A 20-minute warming job would miss most of the short freshness windows below.
+
+[KV](https://developers.cloudflare.com/kv/concepts/how-kv-works/) can take a minute or longer to propagate changes, longer than the fresh lifetime of a busy feed or discussion. Even for older posts and profiles, the response cache already saves the provider lookup. The Worker keeps no separate data cache or KV backups.
+
+Browsers can reuse documents for 15 seconds and suggestions for one minute. The sitemap is fresh for an hour, and robots.txt and the manifest for a day, in both browsers and Workers Cache. Workers Static Assets serves hashed files with a one-year immutable lifetime and unversioned icons with a one-day lifetime.
 
 | Page                                                     | Fresh at the edge | Extra time during background refresh |
 | -------------------------------------------------------- | ----------------: | -----------------------------------: |

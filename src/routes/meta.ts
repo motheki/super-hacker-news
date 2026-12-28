@@ -2,7 +2,7 @@ import { SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
 import { getBestStoryIds } from "~/lib/data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
-import { textResponse, unavailable } from "~/routes/respond";
+import { cachedResponse, unavailable } from "~/routes/respond";
 
 const BLOCKED_AI_CRAWLERS = [
   "AI2Bot",
@@ -26,12 +26,6 @@ const BLOCKED_AI_CRAWLERS = [
   "PerplexityBot",
   "Perplexity-User",
 ] as const;
-
-/** These only change with a deploy, so browsers may keep them for a day too. */
-const STATIC_OPTIONS = {
-  cache: STATIC_CACHE,
-  headers: { "cache-control": `public, max-age=${STATIC_CACHE.maxAge}` },
-};
 
 /**
  * Profiles are left out of the sitemap and closed to crawlers. Crawlers walked them one
@@ -66,10 +60,10 @@ const MANIFEST = JSON.stringify({
   theme_color: "#fffdf9",
 });
 
-export const robotsRoute = () => textResponse(ROBOTS, "text/plain; charset=utf-8", STATIC_OPTIONS);
+export const robotsRoute = () => cachedResponse(ROBOTS, "text/plain; charset=utf-8", STATIC_CACHE);
 
 export const manifestRoute = () =>
-  textResponse(MANIFEST, "application/manifest+json", STATIC_OPTIONS);
+  cachedResponse(MANIFEST, "application/manifest+json", STATIC_CACHE);
 
 export async function sitemapRoute() {
   // A partial 200 would replace the last complete sitemap during a provider outage.
@@ -85,8 +79,5 @@ export async function sitemapRoute() {
     .join("");
   const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
-  return textResponse(body, "application/xml; charset=utf-8", {
-    cache: SITEMAP_CACHE,
-    headers: { "cache-control": `public, max-age=${SITEMAP_CACHE.maxAge}` },
-  });
+  return cachedResponse(body, "application/xml; charset=utf-8", SITEMAP_CACHE);
 }

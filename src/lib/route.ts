@@ -1,3 +1,4 @@
+import { readSearchParams, searchHref } from "~/lib/search-params";
 import { TOPICS, type TopicName } from "~/lib/topic";
 
 export const MAX_USER_NAME_LENGTH = 15;
@@ -5,8 +6,7 @@ export const MAX_USER_NAME_LENGTH = 15;
 export const MAX_FEED_PAGE = 10;
 
 const CACHEABLE_ROUTE =
-  /^\/(?:ask|new|pool|show|top)(?:\/\d+)?$|^\/post\/\d+$|^\/user\/[^/]+$|^\/search(?:\/suggest)?$|^\/sitemap\.xml$/u;
-const SEARCH_PATHS: readonly string[] = ["/search", "/search/suggest"];
+  /^\/(?:ask|new|pool|show|top)(?:\/\d+)?$|^\/post\/\d+$|^\/user\/[^/]+$|^\/search(?:\/suggest)?$|^\/(?:sitemap\.xml|robots\.txt|manifest\.webmanifest)$/u;
 
 export const isCacheablePath = (path: string) => CACHEABLE_ROUTE.test(path.replace(/\/+$/u, ""));
 
@@ -14,8 +14,13 @@ export const isCacheablePath = (path: string) => CACHEABLE_ROUTE.test(path.repla
 export function canonicalRoute(url: URL): string | null {
   if (!isCacheablePath(url.pathname)) return null;
   const path = url.pathname.replace(/\/+$/u, "");
-  // Search state lives in the query, so only the trailing slash is normalized.
-  if (SEARCH_PATHS.includes(path)) return path === url.pathname ? null : `${path}${url.search}`;
+  if (path === "/search" || path === "/search/suggest") {
+    const params = readSearchParams(url.searchParams);
+    // Let the route reject invalid pages instead of mapping them to valid results.
+    if (!params) return null;
+    const href = searchHref(params, path);
+    return href === url.pathname + url.search ? null : href;
+  }
   const [, topic = "", pageParam] = path.split("/");
   if (isTopicName(topic) && pageParam === "1") return "/" + topic;
   const topicName = path.slice(1);

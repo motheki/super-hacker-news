@@ -15,9 +15,9 @@ export async function Feed({ name, pageParam }: { name: string; pageParam?: stri
   const page = parsePage(pageParam);
   if (!topic || page === null) notFound();
 
-  const items = await loadPageData((scheduled) => getTopicItems(topic.value, page, scheduled));
-  if (items === undefined) return <Unavailable />;
-  if (items === null || (page > 1 && items.length === 0)) notFound();
+  const items = await loadPageData(() => getTopicItems(topic.value, page));
+  if (items === undefined || (page === 1 && !items?.length)) return <Unavailable />;
+  if (!items?.length) notFound();
 
   cachePage(getFeedCache(topic.name, page));
   return (
@@ -29,7 +29,7 @@ export async function Feed({ name, pageParam }: { name: string; pageParam?: stri
         <section>
           <h1 className="visually-hidden">{topic.title}</h1>
           <StoryList items={items} offset={ITEMS_PER_PAGE * (page - 1)} />
-          {topic.name !== "pool" && items.length > 0 && page < MAX_FEED_PAGE && (
+          {topic.name !== "pool" && page < MAX_FEED_PAGE && (
             <a className="more-link text-link" data-prefetch="" href={`/${topic.name}/${page + 1}`}>
               Next page →
             </a>
