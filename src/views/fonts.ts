@@ -1,15 +1,15 @@
-import { createFontLoader } from "vinext/shims/font-google";
+import { Geist, Geist_Mono } from "next/font/google";
 
-// Keep Google stylesheet links for Cloudflare Fonts to rewrite. Static next/font/google
-// imports would make Vinext download and self-host the files at build time.
-const geist = createFontLoader("Geist")({
-  weight: "400..700",
+const geist = Geist({
+  subsets: ["latin"],
   fallback: ["system-ui", "sans-serif"],
   variable: "--font-sans",
 });
 
-const geistMono = createFontLoader("Geist Mono")({
+const geistMono = Geist_Mono({
   weight: "400",
+  // The adjusted fallback uses proportional Arial, which breaks code alignment.
+  adjustFontFallback: false,
   fallback: ["monospace"],
   variable: "--font-code",
   preload: false,

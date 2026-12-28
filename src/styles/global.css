@@ -300,6 +300,12 @@ svg.icon-stroke {
   line-height: 1.5rem;
 }
 
+.feed-item .story-link {
+  display: block;
+  width: fit-content;
+  min-height: 1.5rem;
+}
+
 .story-link,
 .story-author,
 .story-comments,
@@ -850,6 +856,11 @@ pre.wrap code {
 
 .comment-info .text-link:not(:hover) {
   text-decoration: none;
+}
+
+.comment-info a {
+  min-width: 1.5rem;
+  line-height: 1.5rem;
 }
 
 .comment-info a[data-prefetch] {
