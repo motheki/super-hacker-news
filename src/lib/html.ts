@@ -1,3 +1,4 @@
+import "server-only";
 import sanitizeHtml from "sanitize-html";
 import { type CodeBlock, describeCode } from "~/lib/code";
 import { isInternalPath, replaceHnPostLinks } from "~/lib/link";

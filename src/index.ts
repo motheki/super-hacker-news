@@ -1,6 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import app from "vinext/server/app-router-entry";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
+import { renderPage } from "~/lib/page-response";
 import { redirectHttp, redirectLegacy } from "~/lib/redirect";
 import { REFRESH_HEADER, refreshPages } from "~/lib/refresh";
 import { secureResponse } from "~/lib/response";
@@ -28,11 +29,11 @@ async function handle(
     return notFound();
   }
 
-  const canonical = canonicalRoute(url);
+  const canonical = request.headers.get("rsc") === "1" ? null : canonicalRoute(url);
   if (canonical !== null) return redirect(canonical, 308);
 
   const start = performance.now();
-  const response = await app.fetch(request, env, ctx);
+  const response = await renderPage(request, () => app.fetch(request, env, ctx));
   if (response.status === 500) return serverError();
   if (!isCacheablePath(url.pathname)) return response;
 
@@ -66,25 +67,29 @@ function finish(response: Response, isHttps: boolean) {
 }
 
 export class Renderer extends WorkerEntrypoint<Env> {
-  override async fetch(request: Request) {
-    const url = new URL(request.url);
-    let response: Response;
-    try {
-      response = await handle(request, url, this.env, this.ctx);
-    } catch (error) {
-      console.error("Unhandled error while rendering", url.pathname, error);
-      response = serverError();
-    }
-
-    return finish(response, url.protocol === "https:");
+  override fetch(request: Request) {
+    return render(request, this.env, this.ctx);
   }
+}
+
+async function render(request: Request, env: Env, ctx: ExecutionContext) {
+  const url = new URL(request.url);
+  let response: Response;
+  try {
+    response = await handle(request, url, env, ctx);
+  } catch (error) {
+    console.error("Unhandled error while rendering", url.pathname, error);
+    response = serverError();
+  }
+
+  return finish(response, url.protocol === "https:");
 }
 
 export default {
   async scheduled(_controller, _env, ctx) {
     await refreshPages((request) => ctx.exports.Renderer.fetch(request));
   },
-  async fetch(request, _env, ctx) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // Workers Caching shares keys across hosts. Redirect before entering the cache.
     const hostRedirect = redirectLegacy(url) ?? redirectHttp(url);
@@ -97,7 +102,11 @@ export default {
         : request;
     if (target !== request) target.headers.delete(REFRESH_HEADER);
     const start = performance.now();
-    const response = await ctx.exports.Renderer.fetch(target);
+    // Flight payloads vary by router state. Never look them up in the shared HTML cache.
+    const response =
+      target.headers.get("rsc") === "1"
+        ? await render(target, env, ctx)
+        : await ctx.exports.Renderer.fetch(target);
     // Provider/render describe cache fill. Measure the current lookup outside the cache.
     const result = new Response(response.body, response);
     addServerTiming(result.headers, "delivery", performance.now() - start);

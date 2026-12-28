@@ -1,3 +1,4 @@
+import "server-only";
 export type JsonParser<T> = (value: unknown) => T | null;
 import { RequestBudget, SubrequestBudgetError, type BudgetSnapshot } from "./budget";
 

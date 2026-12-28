@@ -5,7 +5,7 @@ export default defineConfig(({ isPreview }) => ({
   worker: {
     name: "super-hn",
     compatibilityDate: "2026-12-07",
-    compatibilityFlags: ["global_fetch_strictly_public"],
+    compatibilityFlags: ["global_fetch_strictly_public", "nodejs_als"],
     entrypoint,
     assets: {
       htmlHandling: "none",

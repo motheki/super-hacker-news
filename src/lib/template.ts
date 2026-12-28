@@ -1,3 +1,4 @@
+import "server-only";
 /**
  * A small HTML template tag. Interpolated strings are escaped; only `Markup`
  * values (other templates, or text passed through `raw`) are inserted as-is.
@@ -90,16 +91,4 @@ export function attrs(attributes: Readonly<Record<string, AttributeValue>>) {
   }
 
   return new Markup(output);
-}
-
-/**
- * A `<script>` or `<style>` element. Their content is raw text rather than
- * HTML, so it is inserted unescaped and must never contain untrusted input.
- */
-export function rawTextElement(
-  tag: "script" | "style",
-  content: string,
-  attributes: Readonly<Record<string, AttributeValue>> = {},
-) {
-  return new Markup(`<${tag}${attrs(attributes).value}>${content}</${tag}>`);
 }
