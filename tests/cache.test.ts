@@ -4,6 +4,7 @@ import {
   EDGE_CACHE_HEADER,
   getFeedCache,
   getPostCache,
+  remainingCache,
   SEARCH_CACHE,
   setCacheHeaders,
 } from "../src/lib/cache";
@@ -14,6 +15,18 @@ void test("feed lifetimes follow the rate of change", () => {
   strictEqual(getFeedCache("top", 1).maxAge, 20);
   strictEqual(getFeedCache("top", 2).maxAge, 60);
   strictEqual(getFeedCache("ask", 1).maxAge, 60);
+});
+
+void test("a KV hit caps both browser and edge freshness at the original expiry", () => {
+  const data = { policy: getFeedCache("top", 1), fetchedAt: 1_000 };
+  const headers = new Headers();
+  setCacheHeaders(headers, remainingCache(data, 19_000), 15);
+  strictEqual(headers.get("cache-control"), "public, max-age=2");
+  strictEqual(
+    headers.get(EDGE_CACHE_HEADER),
+    "public, max-age=2, stale-while-revalidate=10, stale-if-error=300",
+  );
+  strictEqual(remainingCache(data, 25_000).maxAge, 0);
 });
 
 void test("discussion freshness changes at one and thirty days", () => {

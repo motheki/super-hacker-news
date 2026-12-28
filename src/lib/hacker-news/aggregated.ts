@@ -1,14 +1,13 @@
 import { fetchJson } from "./client";
-import { parseAggregatedPost, parseAggregatedTopics, parseAggregatedUser } from "./codec";
-import type { ContentProvider } from "./provider";
+import { parseAggregatedPost, parseAggregatedTopics } from "./codec";
 import type { RequestBudget } from "./budget";
 
 const HACKER_WEB_APP = "https://api.hackerwebapp.com";
-const HNPWA = "https://api.hnpwa.com/v0";
-const POST_TIMEOUT_MS = 3_000;
+// Large archived threads can take several seconds and exceed the Firebase walk budget.
+const POST_TIMEOUT_MS = 8_000;
 
-function getTopics(topic: string, page: number, budget: RequestBudget) {
-  return fetchJson(`${HACKER_WEB_APP}/${topic}?page=${page}.json`, parseAggregatedTopics, {
+export function getHackerWebTopics(topic: string, page: number, budget: RequestBudget) {
+  return fetchJson(`${HACKER_WEB_APP}/${topic}?page=${page}`, parseAggregatedTopics, {
     budget,
     operation: "feed",
     // Switch to the official feed instead of waiting through a second slow attempt.
@@ -18,27 +17,18 @@ function getTopics(topic: string, page: number, budget: RequestBudget) {
   });
 }
 
-function getPost(postId: number, budget: RequestBudget, signal?: AbortSignal) {
-  return fetchJson(`${HNPWA}/item/${postId}.json`, parseAggregatedPost, {
+export function getHackerWebPost(
+  postId: number,
+  budget: RequestBudget,
+  signal: AbortSignal,
+  timeoutMs = POST_TIMEOUT_MS,
+) {
+  return fetchJson(`${HACKER_WEB_APP}/item/${postId}`, parseAggregatedPost, {
     budget,
     operation: "post",
-    provider: "hnpwa",
+    provider: "hackerwebapp",
     retryCount: 0,
-    timeoutMs: POST_TIMEOUT_MS,
+    timeoutMs,
     signal,
   });
 }
-
-function getUser(userName: string, budget: RequestBudget) {
-  return fetchJson(`${HNPWA}/user/${encodeURIComponent(userName)}.json`, parseAggregatedUser, {
-    budget,
-    operation: "user",
-    provider: "hnpwa",
-  });
-}
-
-export const aggregatedProvider = {
-  getPost,
-  getTopics,
-  getUser,
-} satisfies ContentProvider;

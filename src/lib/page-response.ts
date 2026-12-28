@@ -1,7 +1,8 @@
 import "server-only";
+import { notFound } from "next/navigation";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { type CachePolicy, setCacheHeaders } from "./cache";
-import { DataUnavailableError } from "./data";
+import { DataMissingError } from "./data";
 import { addServerTiming } from "./timing";
 
 // Resolve page data before streaming so each render can set its own status and lifetime.
@@ -50,8 +51,8 @@ export async function loadPageData<T>(load: () => Promise<T>) {
   try {
     return await load();
   } catch (error) {
-    if (error instanceof DataUnavailableError) return undefined;
-    throw error;
+    if (error instanceof DataMissingError) notFound();
+    return undefined;
   } finally {
     state.duration = performance.now() - start;
   }

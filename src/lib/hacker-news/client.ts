@@ -163,41 +163,9 @@ function budgetMetric(budget: RequestBudget | undefined): Partial<BudgetSnapshot
   return budget?.snapshot() ?? {};
 }
 
-export function fetchJson<T>(
+export async function fetchJson<T>(
   url: string,
   parse: JsonParser<T>,
-  options: Readonly<FetchOptions>,
-): Promise<T | null> {
-  return fetchUpstream(url, "application/json", (response) => response.json(), parse, options);
-}
-
-export function fetchHtml<T>(
-  url: string,
-  parse: (html: string) => T | null,
-  options: Readonly<FetchOptions>,
-) {
-  return fetchUpstream(url, "text/html", (response) => response.text(), parse, options);
-}
-
-export function fetchXml<T>(
-  url: string,
-  parse: (xml: string) => T | null,
-  options: Readonly<FetchOptions>,
-) {
-  return fetchUpstream(
-    url,
-    "application/rss+xml, application/xml",
-    (response) => response.text(),
-    parse,
-    options,
-  );
-}
-
-async function fetchUpstream<Body, T>(
-  url: string,
-  accept: string,
-  read: (response: Response) => Promise<Body>,
-  parse: (value: Body) => T | null,
   options: Readonly<FetchOptions>,
 ): Promise<T | null> {
   const fetcher = options.fetcher ?? fetch;
@@ -215,7 +183,8 @@ async function fetchUpstream<Body, T>(
       options.budget?.take();
       const timeout = AbortSignal.timeout(timeoutMs);
       response = await fetcher(url, {
-        headers: { accept },
+        headers: { accept: "application/json" },
+        redirect: "manual",
         cache: "no-store",
         signal: options.signal ? AbortSignal.any([options.signal, timeout]) : timeout,
       });
@@ -271,9 +240,9 @@ async function fetchUpstream<Body, T>(
       throw new Error(`Upstream request failed with status ${response.status}`);
     }
 
-    let value: Body;
+    let value: unknown;
     try {
-      value = await read(response);
+      value = await response.json();
     } catch (error) {
       options.signal?.throwIfAborted();
       report({ ...metric(), error: safeError(error), outcome: "invalid" });

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { USER_CACHE } from "~/lib/cache";
+import { remainingCache } from "~/lib/cache";
 import { getUser } from "~/lib/data";
 import { cachePage, loadPageData } from "~/lib/page-response";
 import { isValidUserName } from "~/lib/route";
@@ -10,11 +10,11 @@ import { userContent } from "~/views/user";
 export default async function UserPage({ params }: PageProps<"/user/[userName]">) {
   const { userName } = await params;
   if (!isValidUserName(userName)) notFound();
-  const user = await loadPageData(() => getUser(userName));
-  if (user === undefined) return <Unavailable />;
-  if (user === null) notFound();
+  const data = await loadPageData(() => getUser(userName));
+  if (data === undefined) return <Unavailable />;
+  const user = data.value;
 
-  cachePage(USER_CACHE);
+  cachePage(remainingCache(data));
   return (
     <Page
       canonical={`/user/${encodeURIComponent(user.id)}`}

@@ -22,7 +22,7 @@ export default defineConfig(({ isPreview }) => ({
         "!/*.ico",
       ],
     },
-    env: { ASSETS: bindings.assets() },
+    env: { ASSETS: bindings.assets(), VINEXT_KV_CACHE: bindings.kv() },
     workersDev: true,
     // Explicitly clear the former cache warmer on production deployments.
     ...(!isPreview && { triggers: [] }),

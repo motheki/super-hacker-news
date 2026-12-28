@@ -4,12 +4,13 @@ export interface AvailableTopic {
   readonly title: string;
 }
 
+export const POOL_URL = "https://news.ycombinator.com/pool";
+
 export const TOPICS = [
   { name: "top", value: "news", title: "Top" },
   { name: "new", value: "newest", title: "New" },
   { name: "ask", value: "ask", title: "Ask" },
   { name: "show", value: "show", title: "Show" },
-  { name: "pool", value: "pool", title: "Pool" },
 ] as const satisfies readonly AvailableTopic[];
 
 export type TopicName = (typeof TOPICS)[number]["name"];

@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { getFeedCache } from "~/lib/cache";
+import { remainingCache } from "~/lib/cache";
 import { getTopicItems } from "~/lib/data";
 import { cachePage, loadPageData } from "~/lib/page-response";
 import { MAX_FEED_PAGE, parsePage } from "~/lib/route";
@@ -15,11 +15,10 @@ export async function Feed({ name, pageParam }: { name: string; pageParam?: stri
   const page = parsePage(pageParam);
   if (!topic || page === null) notFound();
 
-  const items = await loadPageData(() => getTopicItems(topic.value, page));
-  if (items === undefined || (page === 1 && !items?.length)) return <Unavailable />;
-  if (!items?.length) notFound();
-
-  cachePage(getFeedCache(topic.name, page));
+  const data = await loadPageData(() => getTopicItems(topic, page));
+  if (data === undefined) return <Unavailable />;
+  const items = data.value;
+  cachePage(remainingCache(data));
   return (
     <Page
       canonical={`/${topic.name}${page > 1 ? `/${page}` : ""}`}
@@ -29,7 +28,7 @@ export async function Feed({ name, pageParam }: { name: string; pageParam?: stri
         <section>
           <h1 className="visually-hidden">{topic.title}</h1>
           <StoryList items={items} offset={ITEMS_PER_PAGE * (page - 1)} />
-          {topic.name !== "pool" && page < MAX_FEED_PAGE && (
+          {page < MAX_FEED_PAGE && (
             <a className="more-link text-link" data-prefetch="" href={`/${topic.name}/${page + 1}`}>
               Next page →
             </a>

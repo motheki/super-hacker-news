@@ -1,4 +1,4 @@
-import { SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
+import { remainingCache, STATIC_CACHE } from "~/lib/cache";
 import { getBestStoryIds } from "~/lib/data";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
@@ -67,17 +67,17 @@ export const manifestRoute = () =>
 
 export async function sitemapRoute() {
   // A partial 200 would replace the last complete sitemap during a provider outage.
-  const ids = await getBestStoryIds().catch(() => null);
-  if (!ids?.length) return unavailable();
+  const data = await getBestStoryIds().catch(() => null);
+  if (!data) return unavailable();
 
   const urls = [
     ...TOPICS.map((topic) => `${SITE_URL}/${topic.name}`),
-    ...ids.map((id) => `${SITE_URL}/post/${id}`),
+    ...data.value.map((id) => `${SITE_URL}/post/${id}`),
   ];
   const entries = urls
     .map((url) => `<url><loc>${url}</loc><changefreq>hourly</changefreq></url>`)
     .join("");
   const body = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${entries}</urlset>`;
 
-  return cachedResponse(body, "application/xml; charset=utf-8", SITEMAP_CACHE);
+  return cachedResponse(body, "application/xml; charset=utf-8", remainingCache(data));
 }

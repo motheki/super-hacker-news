@@ -1,194 +1,84 @@
-import { isRootItemType } from "~/lib/item";
-import type { Post } from "~/lib/post";
-import type { BudgetSnapshot } from "./budget";
-import type { OfficialItem } from "./codec";
+import { isRootItemType, resolveRootItemId } from "~/lib/item";
+import { getHackerWebPost } from "./aggregated";
+import { RequestBudget } from "./budget";
 import { readablePost } from "./discussion";
+import { getOfficialItem, getOfficialPost, getOfficialPostSummary } from "./official";
 
-const FALLBACK_DELAY_MS = 500;
+const SMALL_THREAD_LIMIT = 30;
+const SMALL_THREAD_WAIT_MS = 750;
+const LARGE_THREAD_RETRY_MS = 24_000;
 
-type PostProvider = "hn" | "algolia" | "hnpwa" | "none" | "official";
-type SelectionReason =
-  | "all-unavailable"
-  | "budget-exhausted"
-  | "official-fallback"
-  | "official-incomplete"
-  | "primary"
-  | "secondary"
-  | "verified-empty"
-  | "discussion-page";
-
-export interface PostSelectionMetric {
-  readonly hedged: boolean;
-  readonly aggregatedCount: number | null;
-  readonly secondaryCount: number | null;
-  readonly durationMs: number;
-  readonly officialCount: number | null;
-  readonly postId: number;
-  readonly reason: SelectionReason;
-  readonly selectedProvider: PostProvider;
-  readonly subrequestsRemaining?: number;
-  readonly subrequestsUsed?: number;
-}
-
-interface PostLoaders {
-  readonly canLoadOfficial?: (root: OfficialItem) => boolean;
-  readonly getDiscussion: (signal: AbortSignal) => Promise<Post | null>;
-  readonly getAggregated: (signal: AbortSignal) => Promise<Post | null>;
-  readonly getOfficialPost: (root: OfficialItem) => Promise<Post | null>;
-  readonly getOfficialRoot: (signal: AbortSignal) => Promise<OfficialItem | null>;
-  readonly getOfficialSummary: (root: OfficialItem) => Post | null;
-  readonly getSecondary: (signal: AbortSignal) => Promise<Post | null>;
-  readonly getBudget?: () => BudgetSnapshot;
-  readonly report: (metric: PostSelectionMetric) => void;
-}
-
-export class PostUnavailableError extends Error {
-  constructor(message: string, options?: ErrorOptions) {
-    super(message, options);
-    this.name = "PostUnavailableError";
-  }
-}
-
-function durationSince(start: number) {
-  return Math.round((performance.now() - start) * 10) / 10;
-}
-
-// Null means this source missed. Wait for another source even if the miss was fast.
-async function firstUsable<T>(a: Promise<T | null>, b: Promise<T | null>) {
-  return (await Promise.race([a, b])) ?? (await a) ?? (await b);
-}
-
-async function settle<T>(load: () => Promise<T>) {
-  try {
-    return { status: "fulfilled", value: await load() } as const;
-  } catch (reason) {
-    return { reason, status: "rejected" } as const;
-  }
-}
-
-export async function loadPost(postId: number, loaders: Readonly<PostLoaders>) {
-  const controller = new AbortController();
-  try {
-    return await selectPost(postId, loaders, controller.signal);
-  } finally {
-    controller.abort();
-  }
-}
-
-async function selectPost(postId: number, loaders: Readonly<PostLoaders>, signal: AbortSignal) {
+export async function fetchPostTarget(postId: number, budget = new RequestBudget()) {
   const start = performance.now();
-  let aggregatedCount: number | null = null;
-  let officialCount: number | null = null;
-  let secondaryCount: number | null = null;
-  const report = (reason: SelectionReason, selectedProvider: PostProvider) => {
-    loaders.report({
-      hedged,
-      aggregatedCount,
-      secondaryCount,
-      durationMs: durationSince(start),
-      officialCount,
-      postId,
-      reason,
-      selectedProvider,
-      ...loaders.getBudget?.(),
-    });
-  };
-
-  const page = settle(() => loaders.getDiscussion(signal));
-  let timer: ReturnType<typeof setTimeout>;
-  const delay = new Promise<null>((resolve) => {
-    timer = setTimeout(() => resolve(null), FALLBACK_DELAY_MS);
-  });
-  const first = await Promise.race([page, delay]).finally(() => clearTimeout(timer));
-  const hedged = first === null;
-  if (first?.status === "fulfilled" && first.value?.id === postId) {
-    report("discussion-page", "hn");
-    return first.value;
-  }
-
-  // A slow HN response can still win while the API checks are in flight.
-  const rootRequest = settle(() => loaders.getOfficialRoot(signal));
-  const primary = settle(() => loaders.getAggregated(signal));
-  const secondary = settle(() => loaders.getSecondary(signal));
-  const verified = async () => {
-    const result = await rootRequest;
-    const root = result.status === "fulfilled" ? result.value : null;
-    if (!root || root.id !== postId || root.deleted || root.dead || !isRootItemType(root.type))
-      return null;
-    officialCount = root.descendants ?? null;
-    const summary = loaders.getOfficialSummary(root);
-    if (!summary) return null;
-    if ((officialCount ?? 0) === 0 && !root.kids?.length) {
-      return { post: summary, provider: "official", reason: "verified-empty" } as const;
+  const controller = new AbortController();
+  // Handle a fast rejection even while the Firebase request is pending.
+  const bulk = getHackerWebPost(postId, budget, controller.signal).catch(() => undefined);
+  let provider = "official";
+  try {
+    const root = await getOfficialItem(postId, budget);
+    if (!root) return null;
+    if (!isRootItemType(root.type)) {
+      controller.abort();
+      const rootId = await resolveRootItemId(postId, (id) =>
+        id === postId ? Promise.resolve(root) : getOfficialItem(id, budget),
+      );
+      return rootId === null ? null : ({ kind: "redirect", rootId } as const);
+    }
+    if (root.deleted || root.dead) return null;
+    const summary = getOfficialPostSummary(root);
+    if (!summary) throw new Error("Incomplete Firebase story");
+    if (!root.descendants && !root.kids?.length) {
+      return { kind: "post", post: summary } as const;
     }
 
+    const canWalk = budget.canTake(root.descendants ?? 0);
+    // Cheap Firebase walks needn't wait for a cold bulk response.
+    const deadline =
+      canWalk && root.descendants !== undefined && root.descendants <= SMALL_THREAD_LIMIT
+        ? setTimeout(() => controller.abort(), SMALL_THREAD_WAIT_MS)
+        : undefined;
+    let candidate = await bulk;
+    clearTimeout(deadline);
+    // A cold HackerWeb tree can outlast the first request. Retry failures once
+    // only when the Firebase walk would exceed our subrequest budget.
+    if (candidate === undefined && !canWalk && budget.canTake(1)) {
+      candidate = await getHackerWebPost(postId, budget, controller.signal, LARGE_THREAD_RETRY_MS);
+    }
     const topLevel = new Set(root.kids);
-    const check = (candidate: Post | null, provider: "hnpwa" | "algolia") => {
-      if (
-        candidate?.id !== postId ||
-        signal.aborted ||
-        candidate.comments.some((c) => !topLevel.has(c.id))
-      )
-        return null;
-      const post = readablePost(candidate);
-      if (provider === "hnpwa") aggregatedCount = post?.comments_count ?? null;
-      else secondaryCount = post?.comments_count ?? null;
-      if (!post || !post.comments_count || post.comments_count !== officialCount) return null;
-      return {
-        post: { ...summary, comments: post.comments, comments_count: post.comments_count },
-        provider,
-        reason: provider === "hnpwa" ? "primary" : "secondary",
-      } as const;
-    };
-    return firstUsable(
-      primary.then((r) => (r.status === "fulfilled" ? check(r.value, "hnpwa") : null)),
-      secondary.then((r) => (r.status === "fulfilled" ? check(r.value, "algolia") : null)),
-    );
-  };
-  const winner = await firstUsable<{ post: Post; provider: PostProvider; reason: SelectionReason }>(
-    page.then((r) =>
-      r.status === "fulfilled" && r.value?.id === postId
-        ? { post: r.value, provider: "hn", reason: "discussion-page" }
-        : null,
-    ),
-    verified(),
-  );
-  if (winner) {
-    report(winner.reason, winner.provider);
-    return winner.post;
-  }
+    if (
+      root.descendants !== undefined &&
+      candidate?.id === postId &&
+      candidate.comments.every((c) => topLevel.has(c.id))
+    ) {
+      const tree = readablePost(candidate, root.descendants);
+      if (tree?.comments_count) {
+        provider = "hackerwebapp";
+        return {
+          kind: "post",
+          post: { ...summary, comments: tree.comments, comments_count: tree.comments_count },
+        } as const;
+      }
+    }
 
-  const rootResult = await rootRequest;
-  const root = rootResult.status === "fulfilled" ? rootResult.value : null;
-  if (!root) {
-    report("all-unavailable", "none");
-    const results = [rootResult, await primary, await secondary];
-    if (results.every((r) => r.status === "fulfilled" && r.value === null)) return null;
-    throw new PostUnavailableError("Cannot verify the discussion against Hacker News");
-  }
-  if (
-    root.id !== postId ||
-    root.dead ||
-    root.deleted ||
-    !isRootItemType(root.type) ||
-    !loaders.getOfficialSummary(root)
-  ) {
-    report("all-unavailable", "none");
-    return null;
-  }
-  if (loaders.canLoadOfficial?.(root) === false) {
-    report("budget-exhausted", "none");
-    throw new PostUnavailableError("The official comment tree exceeds the request budget");
-  }
-  try {
-    const tree = await loaders.getOfficialPost(root);
-    const official = tree?.id === postId ? readablePost(tree) : null;
-    if (!official || (!official.comments_count && officialCount))
+    if (!canWalk) {
+      throw new Error("The official comment tree exceeds the request budget");
+    }
+    const tree = await getOfficialPost(root, budget);
+    const post = tree && readablePost(tree);
+    if (!post || (!post.comments_count && root.descendants)) {
       throw new Error("Missing official replies");
-    report("official-fallback", "official");
-    return official;
-  } catch (cause) {
-    report("official-incomplete", "none");
-    throw new PostUnavailableError("Every complete post provider failed", { cause });
+    }
+    return { kind: "post", post } as const;
+  } finally {
+    controller.abort();
+    console.info(
+      JSON.stringify({
+        event: "hn.post_selection",
+        postId,
+        provider,
+        durationMs: performance.now() - start,
+        ...budget.snapshot(),
+      }),
+    );
   }
 }

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { DiscussionPosition } from "~/client/discussion";
-import { getPostCache } from "~/lib/cache";
+import { remainingCache } from "~/lib/cache";
 import { getPostTarget } from "~/lib/data";
 import { cachePage, loadPageData } from "~/lib/page-response";
 import { parsePostId } from "~/lib/route";
@@ -13,13 +13,12 @@ export default async function PostPage({ params }: PageProps<"/post/[postId]">) 
   const postId = parsePostId((await params).postId);
   if (postId === null) notFound();
 
-  const target = await loadPageData(() => getPostTarget(postId));
-  if (target === undefined) return <Unavailable />;
-  if (target.kind === "missing") notFound();
+  const data = await loadPageData(() => getPostTarget(postId));
+  if (data === undefined) return <Unavailable />;
+  const target = data.value;
   if (target.kind === "redirect") redirect(`/post/${target.rootId}#comment-${postId}`);
   const { post } = target;
 
-  const cache = getPostCache(post.time, Math.floor(Date.now() / 1_000));
   const canonical = `/post/${post.id}`;
   const structuredData = {
     "@context": "https://schema.org",
@@ -38,7 +37,7 @@ export default async function PostPage({ params }: PageProps<"/post/[postId]">) 
     url: `${SITE_URL}${canonical}`,
   };
 
-  cachePage(cache);
+  cachePage(remainingCache(data));
   return (
     <Page
       canonical={canonical}
