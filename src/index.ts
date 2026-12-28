@@ -6,7 +6,6 @@ import { redirectHost } from "~/lib/redirect";
 import { secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
-import { POOL_URL } from "~/lib/topic";
 import { notFound, redirect, serverError } from "~/routes/respond";
 
 const ALLOWED_METHODS = "GET, HEAD";
@@ -26,7 +25,6 @@ function checkRequest(request: Request, url: URL) {
     return notFound();
   }
 
-  if (url.pathname === "/pool" || url.pathname === "/pool/1") return redirect(POOL_URL, 302);
   if (request.headers.get("rsc") === "1") return null;
   const canonical = canonicalRoute(url);
   return canonical === null ? null : redirect(canonical, 308);

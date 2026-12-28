@@ -4,8 +4,6 @@ export interface AvailableTopic {
   readonly title: string;
 }
 
-export const POOL_URL = "https://news.ycombinator.com/pool";
-
 export const TOPICS = [
   { name: "top", value: "news", title: "Top" },
   { name: "new", value: "newest", title: "New" },

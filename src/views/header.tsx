@@ -1,7 +1,7 @@
 import headerIconDark from "~/assets/header-icon-192-dark.png?url";
 import headerIcon from "~/assets/header-icon-192.png?url";
 import { REPOSITORY_URL } from "~/lib/site";
-import { POOL_URL, TOPICS } from "~/lib/topic";
+import { TOPICS } from "~/lib/topic";
 import { Palette } from "~/client/palette";
 
 export function Header({ path }: { path: string }) {
@@ -30,14 +30,6 @@ export function Header({ path }: { path: string }) {
             </a>
           );
         })}
-        <a
-          className="nav-link"
-          href={POOL_URL}
-          rel="noreferrer noopener"
-          title="Second-Chance Pool on Hacker News"
-        >
-          Pool
-        </a>
       </nav>
       <Palette current={path === "/search"} />
       <a

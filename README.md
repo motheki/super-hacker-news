@@ -18,8 +18,6 @@ Each ranked story follows the same scan order in the feed and full search result
 
 Code and indented quotes use regular IBM Plex Mono. The Worker strips common indentation and emits escaped, selectable text. Long lines of code scroll horizontally. Indented prose wraps.
 
-Pool opens the [Second-Chance Pool](https://news.ycombinator.com/pool) on Hacker News. Neither API publishes this feed, so existing `/pool` bookmarks redirect there.
-
 ## Search
 
 `/search` searches Hacker News stories through the [Algolia HN Search API](https://hn.algolia.com/api). The page renders on the server from its URL: `q` holds the query, `sort=date` orders by newest instead of relevance, `range` limits results to the past `day`, `week`, `month`, or `year`, and `page` paginates 30 results at a time up to Algolia's 1,000-hit limit. Default values are left out of the URL so equal searches share one cache entry. The query also accepts Algolia's advanced syntax: `author:pg` (or `by:pg`), `story:ID`, `points>N`, `comments>N`, `date>UNIX_TIME`, and quoted phrases. Matched words in titles are underlined.
