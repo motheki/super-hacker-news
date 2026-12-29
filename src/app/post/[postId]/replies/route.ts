@@ -2,7 +2,7 @@ import { getPostTarget, DataMissingError } from "~/lib/data";
 import { parsePostId } from "~/lib/route";
 import { missingReplies } from "~/views/comment";
 
-// Only the verified tree is shared. Each reader may have different replies.
+// Each reader may have different replies. Always verify independently.
 export async function POST(request: Request, context: RouteContext<"/post/[postId]/replies">) {
   const postId = parsePostId((await context.params).postId);
   if (!postId) return new Response(null, { status: 404 });

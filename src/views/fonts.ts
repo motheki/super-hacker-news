@@ -1,3 +1,5 @@
+import { getSSRFontLinks, getSSRFontPreloads, getSSRFontStyles } from "vinext/shims/font-google";
+import { html } from "~/lib/template";
 import { IBM_Plex_Serif, IBM_Plex_Mono } from "next/font/google";
 
 const plexSerif = IBM_Plex_Serif({
@@ -17,3 +19,12 @@ const plexMono = IBM_Plex_Mono({
 });
 
 export const fontClasses = `${plexSerif.variable} ${plexMono.variable}`;
+
+export const fontStyles = getSSRFontStyles().join("");
+export const fontLinks = [
+  ...getSSRFontLinks().map((href) => html`<link rel="stylesheet" href="${href}" />`),
+  ...getSSRFontPreloads().map(
+    ({ href, type }) =>
+      html`<link rel="preload" href="${href}" as="font" type="${type}" crossorigin />`,
+  ),
+];

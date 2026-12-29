@@ -32,3 +32,21 @@ export function secureResponse(response: Response, isHttps: boolean) {
     statusText: response.statusText,
   });
 }
+
+/** Only inspect failed documents. A zero-byte Worker response can still have a body stream. */
+export async function deliverDocument(
+  fetchPage: () => Promise<Response>,
+  fallback: () => Response,
+) {
+  try {
+    const response = await fetchPage();
+    if (response.status !== 503) return response;
+    if (response.body && response.headers.get("content-length") !== "0") {
+      const body = await response.arrayBuffer();
+      if (body.byteLength > 0) return new Response(body, response);
+    }
+  } catch (error) {
+    console.error("Renderer delivery failed", error);
+  }
+  return fallback();
+}
