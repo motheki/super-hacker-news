@@ -1,7 +1,5 @@
-import { remainingCache, SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
-import { cacheLife } from "next/cache";
-import { RequestBudget } from "~/lib/hacker-news/budget";
-import { getOfficialBestStoryIds } from "~/lib/hacker-news/official";
+import { remainingCache, STATIC_CACHE } from "~/lib/cache";
+import { getBestStoryIds } from "~/lib/sitemap";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
 import { cachedResponse, unavailable } from "~/routes/respond";
@@ -71,21 +69,9 @@ export const robotsRoute = () => cachedResponse(ROBOTS, "text/plain; charset=utf
 export const manifestRoute = () =>
   cachedResponse(MANIFEST, "application/manifest+json", STATIC_CACHE);
 
-async function getBestStoryIds() {
-  "use cache: remote";
-  const ids = await getOfficialBestStoryIds(new RequestBudget());
-  if (!ids?.length) throw new Error("Missing best stories");
-  cacheLife({
-    stale: 0,
-    revalidate: Math.floor(SITEMAP_CACHE.maxAge * 0.8),
-    expire: SITEMAP_CACHE.maxAge,
-  });
-  return { value: ids, policy: SITEMAP_CACHE, fetchedAt: Date.now() };
-}
-
-export async function sitemapRoute() {
+export async function sitemapRoute(kv: KVNamespace | undefined, ctx: ExecutionContext) {
   // A partial 200 would replace the last complete sitemap during a provider outage.
-  const data = await getBestStoryIds().catch(() => null);
+  const data = await getBestStoryIds(kv, ctx).catch(() => null);
   if (!data) return unavailable();
 
   const urls = [

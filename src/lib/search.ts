@@ -1,4 +1,3 @@
-import "server-only";
 import { fetchJson } from "~/lib/hacker-news/client";
 import { formatAge, getDomain } from "~/lib/hacker-news/format";
 import { HITS_PER_PAGE, MAX_SEARCH_PAGE, SEARCH_RANGES, type SearchParams } from "./search-params";

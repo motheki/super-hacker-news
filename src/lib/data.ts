@@ -1,4 +1,3 @@
-import "server-only";
 import { type CachePolicy, getFeedCache, getPostCache, USER_CACHE } from "~/lib/cache";
 import { fetchTopicItems } from "~/lib/hacker-news";
 import { RequestBudget } from "~/lib/hacker-news/budget";

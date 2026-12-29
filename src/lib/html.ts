@@ -1,4 +1,3 @@
-import "server-only";
 import { decodeHTML, decodeHTMLAttribute } from "entities";
 import { escapeHtml } from "~/lib/template";
 import sanitizeHtml from "sanitize-html";

@@ -6,7 +6,7 @@
 [![Vite](https://img.shields.io/badge/Vite-5947C9?style=for-the-badge&logo=vite&logoColor=white)](https://vite.dev/)
 [![Vite+](https://img.shields.io/badge/Vite%2B-161616?style=for-the-badge)](https://viteplus.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![vinext](https://img.shields.io/badge/vinext-161616?style=for-the-badge)](https://vinext.dev/)
+[![Void](https://img.shields.io/badge/Void-161616?style=for-the-badge)](https://void.cloud/integrations/cloudflare)
 [![Cloudflare Workers](https://img.shields.io/badge/Workers-AD4000?style=for-the-badge&logo=cloudflareworkers&logoColor=white)](https://developers.cloudflare.com/workers/)
 [![Workers KV](https://img.shields.io/badge/Workers_KV-161616?style=for-the-badge&logo=cloudflare&logoColor=F6821F)](https://developers.cloudflare.com/kv/)
 [![Firebase](https://img.shields.io/badge/Firebase-AD4000?style=for-the-badge&logo=firebase&logoColor=white)](https://firebase.google.com/docs/database)
@@ -21,9 +21,15 @@
 [![Deployment](https://img.shields.io/badge/Deployment-323232?style=flat-square)](#deployment)
 [![Diagnostics](https://img.shields.io/badge/Diagnostics-323232?style=flat-square)](#diagnostics)
 
+## Performance
+
+The Vite+ and Void build takes **594 ms** on the benchmark machine, down from 1,853 ms. The Worker ships 73% less JavaScript. On Top, the shared navigation and search code now arrives in one file. [Measurements, tradeoffs and reproduction steps](docs/performance.md) include the slower preview response times.
+
+![Production build time, Worker bytes and browser script comparisons](docs/build.svg)
+
 ## Quick start
 
-Use Node.js 24.24.0 from [`.node-version`](.node-version) and Bun 1.4.5 from [`package.json`](package.json). Bun installs dependencies and runs scripts. The Cloudflare CLI (`cf`) runs under Node.js.
+Use Node.js 24.24.0 from [`.node-version`](.node-version) and Bun 1.4.5 from [`package.json`](package.json). Bun installs dependencies and runs scripts. Vite+, Void and the Cloudflare CLI run under Node.js. The install runs `void prepare` to generate Worker types.
 
 ```sh
 bun install --frozen-lockfile
@@ -32,13 +38,14 @@ bun run dev
 
 Open the local URL printed by Vite+. The reader uses public Hacker News APIs, so loading stories requires network access.
 
-| Command                    | What it does                                                                  |
-| -------------------------- | ----------------------------------------------------------------------------- |
-| `bun run check`            | Generate Worker and route types, then check formatting, lint rules and types. |
-| `bun test`                 | Test cache policy, discussion loading, HTML handling and error responses.     |
-| `bun run build`            | Build the Worker and static assets into `.cloudflare/output/`.                |
-| `bun run start`            | Preview the last production build locally.                                    |
-| `bun run deploy --dry-run` | Validate the production deployment without publishing.                        |
+| Command                                  | What it does                                                              |
+| ---------------------------------------- | ------------------------------------------------------------------------- |
+| `bun run check`                          | Generate binding types and check formatting, lint rules and TypeScript.   |
+| `bun test`                               | Test cache policy, discussion loading, HTML handling and error responses. |
+| `bun run build`                          | Build the Worker and static assets into `.cloudflare/output/`.            |
+| `bun run start`                          | Preview the last production build locally.                                |
+| `bun run analyze`                        | Build with a local Rolldown report.                                       |
+| `bun run cf deploy --prebuilt --dry-run` | Inspect a production build and bindings without publishing.               |
 
 ## Reader
 
@@ -51,6 +58,8 @@ Browse [Top](https://superhn.org/top), [New](https://superhn.org/new), [Ask](htt
 
 ## Architecture
 
+[Vite+](https://viteplus.dev/guide/build) runs Vite and Rolldown. [Void](https://void.cloud/integrations/cloudflare#keep-your-worker-entrypoint) connects that build to Cloudflare and preserves the module Worker in [src/index.ts](src/index.ts). The app owns route dispatch. `sourceDir` keeps Void conventions separate from the reader’s [route modules](src/routes/).
+
 One Cloudflare Worker, `super-hn`, has two entrypoints. The default entrypoint checks the request and normalizes the URL. The `Renderer` entrypoint lets Cloudflare reuse complete responses. A cache hit skips the route handler and its upstream requests.
 
 ```mermaid
@@ -62,7 +71,7 @@ flowchart TD
     R -->|Miss or bypass| D[Route dispatch]
     D -->|Reader pages and fragments| W[Direct HTML handlers]
     D -->|Reply check| P[JSON handler]
-    D -->|Metadata| V[vinext App Router]
+    D -->|Metadata| V[Metadata handlers]
     W --> L[Hacker News loaders]
     P --> L
     W -->|Search| S[Algolia]
@@ -75,7 +84,7 @@ flowchart TD
 
 The gateway maps `/` to `/top` internally so both share a cache entry. It redirects legacy hosts and noncanonical URLs before the cache lookup. For a document request, an empty `503` or a rejected renderer call produces a standalone retry page with `Retry-After: 60` and `Cache-Control: no-store`.
 
-The Worker builds each reader page once using [HTML templates](src/lib/template.ts). This keeps long comment trees out of a second React payload. The [markup parser](src/lib/html.ts) handles common Hacker News paragraphs, links, italics and code directly. Unexpected or nested markup goes through `sanitize-html`. Browser modules add live search, hover prefetching, scroll restoration and reply updates.
+The Worker builds each reader page once using [HTML templates](src/lib/template.ts). The browser receives complete HTML, including long comment trees. The [markup parser](src/lib/html.ts) handles common Hacker News paragraphs, links, italics and code directly. Unexpected or nested markup goes through `sanitize-html`. Browser modules add live search, hover prefetching, scroll restoration and reply updates.
 
 | Route                                                  | Data and response                                                                                                                                                                                                                                                        |
 | ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -84,7 +93,7 @@ The Worker builds each reader page once using [HTML templates](src/lib/template.
 | `POST /post/{id}/replies`                              | The browser sends the comment IDs already on the page. The Worker returns missing replies as JSON or `204` if there are none.                                                                                                                                            |
 | `/user/{name}`                                         | Public profile from Firebase.                                                                                                                                                                                                                                            |
 | `/search`, `/search/suggest`                           | [Algolia HN Search](https://hn.algolia.com/api) supplies a full results page or an HTML fragment for the palette.                                                                                                                                                        |
-| `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest` | vinext serves metadata. The sitemap combines the four feeds with Firebase’s best story IDs.                                                                                                                                                                              |
+| `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest` | The Worker serves metadata directly. The sitemap combines the four feeds with Firebase’s best story IDs.                                                                                                                                                                 |
 
 ## Discussions
 
@@ -118,7 +127,7 @@ Verification compares HNPWA and HackerWeb trees with the Firebase story ID, top-
 
 The loader budgets **50 outbound requests** per load, including retries. Small discussions can race the two providers against a Firebase REST traversal with four reads in flight. If the tree exceeds the remaining REST budget, recovery can use one Firebase WebSocket for up to 500 reads in five seconds. Larger threads rely on provider snapshots. The loader can also recover up to four missing top-level comments directly from Firebase.
 
-The [reply handler](src/app/post/%5BpostId%5D/replies/route.ts) returns sanitized articles in parent-first order. The [browser](src/client/replies.ts) appends them under the right parents and updates counts and sibling links. Existing selections, collapsed threads and the reading position survive the update. If verification fails, the original HTML stays readable.
+The [reply handler](src/routes/replies.ts) returns sanitized articles in parent-first order. The [browser](src/client/replies.ts) appends them under the right parents and updates counts and sibling links. Existing selections, collapsed threads and the reading position survive the update. If verification fails, the original HTML stays readable.
 
 ## Caching
 
@@ -139,14 +148,14 @@ The [reply handler](src/app/post/%5BpostId%5D/replies/route.ts) returns sanitize
 
 - **Browser** — HTML stays fresh for up to 15 seconds. Some feeds and discussions allow a short background refresh within the remaining freshness window. Suggestions last a minute. [Static asset headers](public/_headers) give hashed files a year and icons at fixed URLs a day.
 - **Renderer** — Cloudflare reads `Cloudflare-CDN-Cache-Control` on eligible `200` responses. It can reuse a successful response for five minutes after expiry on an upstream error. Redirects, failures and per-reader reply checks use `no-store`.
-- **Workers KV** — Only the [sitemap loader](src/routes/meta.ts) uses `VINEXT_KV_CACHE`. Its story IDs become eligible for refresh after 48 minutes and expire after an hour. The sitemap’s edge lifetime accounts for the age of those IDs.
+- **Workers KV** — Only the [sitemap loader](src/lib/sitemap.ts) uses `SITEMAP`. Its story IDs become eligible for refresh after 48 minutes and expire after an hour. The sitemap’s edge lifetime accounts for the age of those IDs.
 
 ## Project map
 
 | Location                                                                                  | Responsibility                                                      |
 | ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | [`src/index.ts`](src/index.ts)                                                            | Gateway, renderer, route dispatch, response headers and timing      |
-| [`src/routes/`](src/routes/) · [`src/app/`](src/app/)                                     | Document handlers, suggestions, replies and metadata                |
+| [`src/routes/`](src/routes/)                                                              | Document handlers, suggestions, replies and metadata                |
 | [`src/lib/hacker-news/`](src/lib/hacker-news/) · [`src/lib/search.ts`](src/lib/search.ts) | Provider clients, request budgets, comment trees and search filters |
 | [`src/views/`](src/views/) · [`src/styles/`](src/styles/)                                 | HTML layout, story lists, comment markup and responsive styles      |
 | [`src/client/`](src/client/)                                                              | Standalone browser modules                                          |
@@ -155,7 +164,7 @@ The [reply handler](src/app/post/%5BpostId%5D/replies/route.ts) returns sanitize
 
 ## Deployment
 
-Cloudflare Workers Builds watches all paths in this repository. Leave the separate build command empty. Both deploy scripts build their target and upload it with `cf`.
+Cloudflare Workers Builds watches all paths. Leave its separate build command empty. Each deploy script builds its own target.
 
 ```mermaid
 flowchart LR
@@ -166,7 +175,11 @@ flowchart LR
     Deploy --> Prod[superhn.org]
 ```
 
-[`vite.config.ts`](vite.config.ts) configures Vite+, vinext, the KV adapter and the Cloudflare Vite plugin. [`cloudflare.config.ts`](cloudflare.config.ts) declares the domain, `ASSETS` and `VINEXT_KV_CACHE` bindings, renderer caching and observability. A merge to `master` triggers production deployment, including for documentation changes.
+[`vite.config.ts`](vite.config.ts) configures `voidPlugin()`, asset URLs, minification and strict checks. [`void.config.ts`](void.config.ts) owns the Worker, custom domain, version metadata, cache, KV and observability. Commit [`void.lock.json`](void.lock.json) for the existing deployment. Keep generated `.void/`, `.void-wrangler.jsonc` and `.cloudflare/` files local.
+
+- **Preview** — `bun run previews` builds with Cloudflare’s preview flag and runs `cf previews deploy --prebuilt`. [Void’s preview flag](https://void.cloud/reference/cli/deploy#void-deploy-preview) supports static sites and SPAs. This Worker needs a dynamic preview. It has no production domain or KV binding and reads the sitemap directly from Firebase. Use the deployment-specific URL for benchmarks. To check preview types locally, run `CLOUDFLARE_PREVIEW_BUILD=true bun run check`. A preview build also writes preview settings to `void.lock.json`. Run `bun run build` afterward to restore the production lockfile and binding types before committing.
+- **Production** — Merging to `master` runs `bun run deploy` (`void deploy --platform cloudflare`). Void builds, stages a Worker version and checks `GET /__void/ready` before switching traffic. The gateway returns the version ID with `no-store`. Verify `/top`, `/sitemap.xml` and the hashed assets separately. A readiness check only verifies the running version.
+- **Operations** — Use `bun run void cloudflare status` to check access. For a manual deploy, run `bun run void connect --platform cloudflare` once with access to the existing account. In CI use Cloudflare credentials with Worker, domain and KV access. Inspect the live version with `bun run void project status` before retrying a failed rollout. See [readiness and rollback](https://void.cloud/integrations/cloudflare#readiness-and-rollback).
 
 Cloudflare also blocks Meta WebIndexer, ExaSearchBot, Epochal-Search and BacklinksExtendedBot before they reach the Worker, except on `/robots.txt`. The firewall rule lives in the Cloudflare zone. Keep it aligned with the [crawler directives](src/routes/meta.ts).
 
@@ -182,4 +195,4 @@ Compare `Server-Timing` with `X-HN-Rendered-At`. On a cache hit, `provider` and 
 
 ## Attribution and license
 
-Based on [Better HN](https://github.com/pajecawav/better-hn) by [pajecawav](https://github.com/pajecawav). Original copyright retained. [MIT license](LICENSE).
+Based on [Better HN](https://github.com/pajecawav/better-hn) by [pajecawav](https://github.com/pajecawav). Original copyright retained. IBM Plex fonts are distributed under the [SIL Open Font License](public/fonts/OFL.txt). [MIT license](LICENSE).

@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "source": {
+    "name": "super-hn",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-07",
+    "compatibility_flags": [
+      "global_fetch_strictly_public",
+      "nodejs_als"
+    ],
+    "version_metadata": {
+      "binding": "VERSION"
+    },
+    "kv_namespaces": [
+      {
+        "binding": "SITEMAP",
+        "id": "3e0d0277719347ceaee3f6d5d73f5b0c"
+      }
+    ],
+    "assets": {
+      "directory": "public",
+      "binding": "ASSETS",
+      "html_handling": "none",
+      "not_found_handling": "none",
+      "run_worker_first": false
+    },
+    "workers_dev": true,
+    "preview_urls": true,
+    "routes": [
+      {
+        "pattern": "superhn.org",
+        "custom_domain": true
+      }
+    ],
+    "triggers": {
+      "crons": []
+    },
+    "exports": {
+      "Renderer": {
+        "type": "worker",
+        "cache": {
+          "enabled": true
+        }
+      }
+    },
+    "observability": {
+      "enabled": true,
+      "head_sampling_rate": 0.1,
+      "traces": {
+        "enabled": true,
+        "head_sampling_rate": 0.01
+      }
+    }
+  },
+  "resolved": {
+    "name": "super-hn",
+    "main": "src/index.ts",
+    "compatibility_date": "2026-12-07",
+    "compatibility_flags": [
+      "global_fetch_strictly_public",
+      "nodejs_als"
+    ],
+    "version_metadata": {
+      "binding": "VERSION"
+    },
+    "kv_namespaces": [
+      {
+        "binding": "SITEMAP",
+        "id": "3e0d0277719347ceaee3f6d5d73f5b0c"
+      }
+    ],
+    "assets": {
+      "directory": "public",
+      "binding": "ASSETS",
+      "html_handling": "none",
+      "not_found_handling": "none",
+      "run_worker_first": false
+    },
+    "workers_dev": true,
+    "preview_urls": true,
+    "routes": [
+      {
+        "pattern": "superhn.org",
+        "custom_domain": true
+      }
+    ],
+    "exports": {
+      "Renderer": {
+        "type": "worker",
+        "cache": {
+          "enabled": true
+        }
+      }
+    },
+    "observability": {
+      "enabled": true,
+      "head_sampling_rate": 0.1,
+      "traces": {
+        "enabled": true,
+        "head_sampling_rate": 0.01
+      }
+    },
+    "account_id": "ca3f4b35ef24fc17a80504c4422d3916",
+    "triggers": {
+      "crons": []
+    }
+  },
+  "text": "{\n  \"name\": \"super-hn\",\n  \"main\": \"src/index.ts\",\n  \"compatibility_date\": \"2026-12-07\",\n  \"compatibility_flags\": [\n    \"global_fetch_strictly_public\",\n    \"nodejs_als\"\n  ],\n  \"version_metadata\": {\n    \"binding\": \"VERSION\"\n  },\n  \"kv_namespaces\": [\n    {\n      \"binding\": \"SITEMAP\",\n      \"id\": \"3e0d0277719347ceaee3f6d5d73f5b0c\"\n    }\n  ],\n  \"assets\": {\n    \"directory\": \"public\",\n    \"binding\": \"ASSETS\",\n    \"html_handling\": \"none\",\n    \"not_found_handling\": \"none\",\n    \"run_worker_first\": false\n  },\n  \"workers_dev\": true,\n  \"preview_urls\": true,\n  \"routes\": [\n    {\n      \"pattern\": \"superhn.org\",\n      \"custom_domain\": true\n    }\n  ],\n  \"exports\": {\n    \"Renderer\": {\n      \"type\": \"worker\",\n      \"cache\": {\n        \"enabled\": true\n      }\n    }\n  },\n  \"observability\": {\n    \"enabled\": true,\n    \"head_sampling_rate\": 0.1,\n    \"traces\": {\n      \"enabled\": true,\n      \"head_sampling_rate\": 0.01\n    }\n  },\n  \"account_id\": \"ca3f4b35ef24fc17a80504c4422d3916\",\n  \"triggers\": {\n    \"crons\": []\n  }\n}\n"
+}

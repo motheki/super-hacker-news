@@ -6,7 +6,6 @@ import type { Comment } from "../src/lib/post";
 import { RequestBudget } from "../src/lib/hacker-news/budget";
 import { loadDescendants } from "../src/lib/hacker-news/tree";
 
-await mock.module("server-only", () => ({}));
 const realtimeReads: string[] = [];
 const disconnected: string[] = [];
 const deleted: string[] = [];
@@ -587,8 +586,7 @@ test("background verification fills a lagging snapshot over a bounded Firebase c
 });
 
 test("the replies route validates IDs, verifies against Firebase and never repeats known comments", async () => {
-  await mock.module("next/cache", () => ({ cacheLife: () => {} }));
-  const { POST } = await import("../src/app/post/[postId]/replies/route");
+  const { repliesRoute } = await import("../src/routes/replies");
   const requests = providers(
     async () =>
       Response.json({
@@ -599,13 +597,13 @@ test("the replies route validates IDs, verifies against Firebase and never repea
     async () => Response.json({ ...bulk, comments_count: 1 }),
   );
   const send = (body: string) =>
-    POST(
+    repliesRoute(
       new Request("https://superhn.org/post/1/replies", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body,
       }),
-      { params: Promise.resolve({ postId: "1" }) },
+      "1",
     );
   strictEqual((await send('["2"]')).status, 400);
   strictEqual((await send(" ".repeat(131_073))).status, 413);

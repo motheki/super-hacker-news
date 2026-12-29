@@ -1,6 +1,6 @@
 # Super HN performance benchmarks
 
-[Back to the architecture overview](../README.md#architecture)
+[Architecture overview](../README.md#architecture) · [Vite+ and Void measurements](performance.md)
 
 These measurements from December 28, 2026 compare earlier versions of the feed and discussion loaders. They explain the choice of providers and request limits. See [Diagnostics](../README.md#diagnostics) to measure current production requests.
 

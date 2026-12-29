@@ -1,11 +1,9 @@
 import { deepStrictEqual, match, doesNotMatch, strictEqual } from "node:assert";
-import { mock, test } from "bun:test";
+import { test } from "bun:test";
 import { deliverDocument } from "../src/lib/response";
-
-await mock.module("server-only", () => ({}));
-const { parseHnHtml } = await import("../src/lib/html");
-const { feedContent } = await import("../src/views/feed");
-const { TOPICS } = await import("../src/lib/topic");
+import { parseHnHtml } from "../src/lib/html";
+import { feedContent } from "../src/views/feed";
+import { TOPICS } from "../src/lib/topic";
 
 const retry = () =>
   new Response("Try again", {

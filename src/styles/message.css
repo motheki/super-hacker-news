@@ -1,0 +1,19 @@
+/* Standalone errors must remain readable even when the asset service is unavailable. */
+:root {
+  color-scheme: light dark;
+  background: light-dark(#fffdf9, #000);
+  color: light-dark(#191a1d, #ededf0);
+  font:
+    1rem/1.65 Georgia,
+    serif;
+}
+
+body {
+  margin: 3rem 1rem;
+  text-align: center;
+}
+
+a {
+  color: inherit;
+  text-underline-offset: 0.2em;
+}
