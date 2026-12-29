@@ -3,8 +3,8 @@ import { parsePostId } from "~/lib/route";
 import { missingReplies } from "~/views/comment";
 
 // Each reader may have different replies. Always verify independently.
-export async function POST(request: Request, context: RouteContext<"/post/[postId]/replies">) {
-  const postId = parsePostId((await context.params).postId);
+export async function repliesRoute(request: Request, id: string) {
+  const postId = parsePostId(id);
   if (!postId) return new Response(null, { status: 404 });
   if (request.headers.get("content-type") !== "application/json")
     return new Response(null, { status: 415 });

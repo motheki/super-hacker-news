@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="388" viewBox="0 0 840 388" role="img" aria-labelledby="title desc"><title id="title">Build and delivery</title><desc id="desc">Each row has its own scale. Top includes Brotli HTML, CSS and scripts. Worker gzip comes from the CLI.</desc><rect width="840" height="388" fill="#faf9f6" rx="12"/><g font-family="system-ui,sans-serif" fill="#202228"><text x="20" y="32" font-size="20" font-weight="700">Build and delivery</text><text x="20" y="55" font-size="13">Each row has its own scale. Top includes Brotli HTML, CSS and scripts. Worker gzip comes from the CLI.</text>
+<text x="20" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="start">METRIC</text>
+<text x="546" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="end">BEFORE</text>
+<text x="680" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="end">VOID</text>
+<text x="813" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="end">CHANGE</text>
+<path d="M20 96h800" stroke="#dededa"/><text x="20" y="128" font-size="16" font-weight="500">Build time</text>
+<rect x="192" y="110" width="213.0" height="10" rx="2" fill="#787f8b"/><text x="546" y="128" text-anchor="end" fill="#444a54" font-size="16">1,853 ms</text>
+<rect x="192" y="125" width="68.3" height="10" rx="2" fill="#b74909"/><text x="680" y="128" text-anchor="end" fill="#b74909" font-size="16">594 ms</text>
+<text x="813" y="128" text-anchor="end" font-size="16" font-weight="600">−67.9%</text>
+<path d="M20 152h800" stroke="#dededa"/><text x="20" y="184" font-size="16" font-weight="500">Worker JS</text>
+<rect x="192" y="166" width="213.0" height="10" rx="2" fill="#787f8b"/><text x="546" y="184" text-anchor="end" fill="#444a54" font-size="16">1,593,519 B</text>
+<rect x="192" y="181" width="56.6" height="10" rx="2" fill="#b74909"/><text x="680" y="184" text-anchor="end" fill="#b74909" font-size="16">423,479 B</text>
+<text x="813" y="184" text-anchor="end" font-size="16" font-weight="600">−73.4%</text>
+<path d="M20 208h800" stroke="#dededa"/><text x="20" y="240" font-size="16" font-weight="500">Worker gzip</text>
+<rect x="192" y="222" width="213.0" height="10" rx="2" fill="#787f8b"/><text x="546" y="240" text-anchor="end" fill="#444a54" font-size="16">495,620 B</text>
+<rect x="192" y="237" width="62.6" height="10" rx="2" fill="#b74909"/><text x="680" y="240" text-anchor="end" fill="#b74909" font-size="16">145,709 B</text>
+<text x="813" y="240" text-anchor="end" font-size="16" font-weight="600">−70.6%</text>
+<path d="M20 264h800" stroke="#dededa"/><text x="20" y="296" font-size="16" font-weight="500">Reader JS</text>
+<rect x="192" y="278" width="213.0" height="10" rx="2" fill="#787f8b"/><text x="546" y="296" text-anchor="end" fill="#444a54" font-size="16">9,650 B</text>
+<rect x="192" y="293" width="91.8" height="10" rx="2" fill="#b74909"/><text x="680" y="296" text-anchor="end" fill="#b74909" font-size="16">4,158 B</text>
+<text x="813" y="296" text-anchor="end" font-size="16" font-weight="600">−56.9%</text>
+<path d="M20 320h800" stroke="#dededa"/><text x="20" y="352" font-size="16" font-weight="500">Top with JS + CSS</text>
+<rect x="192" y="334" width="213.0" height="10" rx="2" fill="#787f8b"/><text x="546" y="352" text-anchor="end" fill="#444a54" font-size="16">14,993 B</text>
+<rect x="192" y="349" width="174.4" height="10" rx="2" fill="#b74909"/><text x="680" y="352" text-anchor="end" fill="#b74909" font-size="16">12,275 B</text>
+<text x="813" y="352" text-anchor="end" font-size="16" font-weight="600">−18.1%</text>
+</g></svg>

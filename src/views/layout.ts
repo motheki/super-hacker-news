@@ -1,12 +1,11 @@
 import favicon32Dark from "~/assets/favicon-32-dark.png?url";
 import favicon32 from "~/assets/favicon-32.png?url";
 import socialImage from "~/assets/super-hn-social.png?url";
-import navigationScript from "~/client/navigation.js?url";
-import paletteScript from "~/client/palette.js?url";
+import readerScript from "~/client/reader.ts?worker&url";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, raw } from "~/lib/template";
 import stylesheet from "~/styles/global.css?url";
-import { fontClasses, fontLinks, fontStyles } from "~/views/fonts";
+import { fontLinks } from "~/views/fonts";
 import { header } from "~/views/header";
 import { palette } from "~/views/palette";
 
@@ -48,7 +47,7 @@ export function layout(options: PageOptions, content: Renderable) {
   const jsonLd = JSON.stringify(structuredData ?? WEBSITE_DATA).replaceAll("<", "\\u003c");
 
   return html`<!doctype html>
-    <html lang="en" class="${fontClasses}">
+    <html lang="en">
       <head>
         <meta charset="UTF-8" />
         <meta name="color-scheme" content="light dark" />
@@ -56,7 +55,6 @@ export function layout(options: PageOptions, content: Renderable) {
         ${fontLinks}
         <meta name="theme-color" content="#fffdf9" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
-        <style>${raw(fontStyles)}</style>
         <link rel="stylesheet" href="${stylesheet}" />
         <meta name="description" content="${description}" />
         ${noindex && html`<meta name="robots" content="noindex, follow" />`}
@@ -92,8 +90,8 @@ export function layout(options: PageOptions, content: Renderable) {
         <link rel="manifest" href="/manifest.webmanifest" />
         <title>${pageTitle}</title>
         <script type="application/ld+json">${raw(jsonLd)}</script>
-        <script type="module" src="${navigationScript}"></script>
-        <script type="module" src="${paletteScript}"></script>
+        ${import.meta.env.DEV && html`<script type="module" src="/@vite/client"></script>`}
+        <script type="module" src="${readerScript}"></script>
         ${head}
       </head>
       <body>

@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="444" viewBox="0 0 840 444" role="img" aria-labelledby="title desc"><title id="title">Cloudflare time to first byte</title><desc id="desc">Median of three cache hits in Dallas. Each pair uses its own scale. The two hosts have different network paths.</desc><rect width="840" height="444" fill="#faf9f6" rx="12"/><g font-family="system-ui,sans-serif" fill="#202228"><text x="20" y="32" font-size="20" font-weight="700">Cloudflare time to first byte</text><text x="20" y="55" font-size="13">Median of three cache hits in Dallas. Each pair uses its own scale. The two hosts have different network paths.</text>
+<text x="20" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="start">METRIC</text>
+<text x="546" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="end">BEFORE</text>
+<text x="680" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="end">VOID</text>
+<text x="813" y="84" font-size="12" font-weight="600" fill="#62646b" text-anchor="end">CHANGE</text>
+<path d="M20 96h800" stroke="#dededa"/><text x="20" y="128" font-size="16" font-weight="500">Top</text>
+<rect x="192" y="110" width="208.5" height="10" rx="2" fill="#787f8b"/><text x="546" y="128" text-anchor="end" fill="#444a54" font-size="16">175.1 ms</text>
+<rect x="192" y="125" width="213.0" height="10" rx="2" fill="#b74909"/><text x="680" y="128" text-anchor="end" fill="#b74909" font-size="16">178.9 ms</text>
+<text x="813" y="128" text-anchor="end" font-size="16" font-weight="600">+2.2%</text>
+<path d="M20 152h800" stroke="#dededa"/><text x="20" y="184" font-size="16" font-weight="500">Discussion</text>
+<rect x="192" y="166" width="157.6" height="10" rx="2" fill="#787f8b"/><text x="546" y="184" text-anchor="end" fill="#444a54" font-size="16">221.8 ms</text>
+<rect x="192" y="181" width="213.0" height="10" rx="2" fill="#b74909"/><text x="680" y="184" text-anchor="end" fill="#b74909" font-size="16">299.6 ms</text>
+<text x="813" y="184" text-anchor="end" font-size="16" font-weight="600">+35.1%</text>
+<path d="M20 208h800" stroke="#dededa"/><text x="20" y="240" font-size="16" font-weight="500">Search</text>
+<rect x="192" y="222" width="166.9" height="10" rx="2" fill="#787f8b"/><text x="546" y="240" text-anchor="end" fill="#444a54" font-size="16">156.9 ms</text>
+<rect x="192" y="237" width="213.0" height="10" rx="2" fill="#b74909"/><text x="680" y="240" text-anchor="end" fill="#b74909" font-size="16">200.2 ms</text>
+<text x="813" y="240" text-anchor="end" font-size="16" font-weight="600">+27.6%</text>
+<path d="M20 264h800" stroke="#dededa"/><text x="20" y="296" font-size="16" font-weight="500">Profile</text>
+<rect x="192" y="278" width="136.9" height="10" rx="2" fill="#787f8b"/><text x="546" y="296" text-anchor="end" fill="#444a54" font-size="16">170.8 ms</text>
+<rect x="192" y="293" width="213.0" height="10" rx="2" fill="#b74909"/><text x="680" y="296" text-anchor="end" fill="#b74909" font-size="16">265.7 ms</text>
+<text x="813" y="296" text-anchor="end" font-size="16" font-weight="600">+55.6%</text>
+<path d="M20 320h800" stroke="#dededa"/><text x="20" y="352" font-size="16" font-weight="500">Suggestions</text>
+<rect x="192" y="334" width="189.0" height="10" rx="2" fill="#787f8b"/><text x="546" y="352" text-anchor="end" fill="#444a54" font-size="16">176.6 ms</text>
+<rect x="192" y="349" width="213.0" height="10" rx="2" fill="#b74909"/><text x="680" y="352" text-anchor="end" fill="#b74909" font-size="16">199.1 ms</text>
+<text x="813" y="352" text-anchor="end" font-size="16" font-weight="600">+12.7%</text>
+<path d="M20 376h800" stroke="#dededa"/><text x="20" y="408" font-size="16" font-weight="500">Manifest</text>
+<rect x="192" y="390" width="203.1" height="10" rx="2" fill="#787f8b"/><text x="546" y="408" text-anchor="end" fill="#444a54" font-size="16">190.9 ms</text>
+<rect x="192" y="405" width="213.0" height="10" rx="2" fill="#b74909"/><text x="680" y="408" text-anchor="end" fill="#b74909" font-size="16">200.3 ms</text>
+<text x="813" y="408" text-anchor="end" font-size="16" font-weight="600">+4.9%</text>
+</g></svg>

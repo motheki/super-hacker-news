@@ -1,4 +1,4 @@
-import searchScript from "~/client/search.js?url";
+import searchScript from "~/client/search.js?worker&url";
 import { SEARCH_CACHE } from "~/lib/cache";
 import { searchStories } from "~/lib/search";
 import { readSearchParams } from "~/lib/search-params";

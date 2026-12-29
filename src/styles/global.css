@@ -1,3 +1,5 @@
+@import "./fonts.css";
+
 :root {
   --canvas: #fffdf9;
   --ink: #191a1d;
@@ -774,7 +776,6 @@ a.domain:hover,
   margin-top: 1.5rem;
 }
 
-.message-page p,
 .search-empty > p:first-child,
 .comment-content,
 .rich-text {
@@ -916,11 +917,6 @@ details[open] > .comment-info > .closed-label {
 .user-links,
 .user-about {
   margin-block: 1rem;
-}
-
-.message-page {
-  padding-block: 3rem;
-  text-align: center;
 }
 
 .visually-hidden {

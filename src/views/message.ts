@@ -1,5 +1,5 @@
 import { html, raw } from "~/lib/template";
-import styles from "~/styles/global.css?inline";
+import styles from "~/styles/message.css?inline";
 
 // Standalone fallback for failures outside the normal page renderer.
 function message(title: string, heading: string, detail?: string) {
@@ -12,16 +12,14 @@ function message(title: string, heading: string, detail?: string) {
         <style>${raw(styles)}</style>
       </head>
       <body>
-        <main class="site-shell">
-          <section class="message-page">
-            <h1>${heading}</h1>
-            ${
-              detail &&
-              html`<p>${detail}</p>
-                <a class="text-link" href="">Try again</a>`
-            }
-            <a class="text-link" href="/top">Return to Super HN</a>
-          </section>
+        <main>
+          <h1>${heading}</h1>
+          ${
+            detail &&
+            html`<p>${detail}</p>
+              <a href="">Try again</a>`
+          }
+          <a href="/top">Return to Super HN</a>
         </main>
       </body>
     </html>`.value;

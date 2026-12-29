@@ -1,5 +1,6 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import { POST as repliesRoute } from "~/app/post/[postId]/replies/route";
+import { repliesRoute } from "~/routes/replies";
+import { manifestRoute, robotsRoute, sitemapRoute } from "~/routes/meta";
 import { suggestRoute } from "~/routes/suggest";
 import { feedRoute } from "~/routes/feed";
 import { postRoute } from "~/routes/post";
@@ -12,6 +13,9 @@ import { canonicalRoute, isCacheablePath, isTopicName } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
 import { notFound, redirect, serverError, unavailable } from "~/routes/respond";
 
+// Void omits production KV from the generated bindings for isolated previews.
+type Env = VoidGeneratedEnvBindings & { SITEMAP?: KVNamespace };
+
 const METADATA_PATHS = new Set(["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"]);
 const ALLOWED_METHODS = "GET, HEAD";
 
@@ -22,9 +26,8 @@ function checkRequest(request: Request, url: URL) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return new Response(null, { headers: { allow: ALLOWED_METHODS }, status: 405 });
   }
-  // Empty interior segments used to miss. vinext would redirect to a different path.
   if (/\/\/[^/]/u.test(url.pathname)) return notFound();
-  // Malformed escapes are missing pages on Super HN. vinext would return a plain 400.
+  // Malformed escapes and empty interior segments are missing pages.
   try {
     decodeURI(url.pathname);
   } catch {
@@ -35,14 +38,14 @@ function checkRequest(request: Request, url: URL) {
   return canonical === null ? null : redirect(canonical, 308);
 }
 
-// Only metadata routes need the App Router and its remote cache context.
-function readerRoute(request: Request, url: URL) {
+function readerRoute(request: Request, url: URL, env: Env, ctx: ExecutionContext) {
   if (request.method === "POST") {
     // checkRequest accepts POST only on /post/:postId/replies.
-    return repliesRoute(request, {
-      params: Promise.resolve({ postId: url.pathname.split("/")[2] ?? "" }),
-    });
+    return repliesRoute(request, url.pathname.split("/")[2] ?? "");
   }
+  if (url.pathname === "/robots.txt") return robotsRoute();
+  if (url.pathname === "/manifest.webmanifest") return manifestRoute();
+  if (url.pathname === "/sitemap.xml") return sitemapRoute(env.SITEMAP, ctx);
   if (url.pathname === "/search/suggest") return suggestRoute(url);
   const [, section, id, extra] = url.pathname.split("/");
   if (extra !== undefined || !section) return notFound();
@@ -53,7 +56,7 @@ function readerRoute(request: Request, url: URL) {
   }
   if (section === "search" && !id) return searchRoute(url);
   if (isTopicName(section)) return feedRoute(section, id);
-  return METADATA_PATHS.has(url.pathname) ? null : notFound();
+  return notFound();
 }
 
 async function handle(
@@ -63,13 +66,7 @@ async function handle(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const start = performance.now();
-  const page = readerRoute(request, url);
-  let response: Response;
-  if (page) response = await page;
-  else {
-    const { default: app } = await import("vinext/server/app-router-entry");
-    response = await app.fetch(request, env, ctx);
-  }
+  const response = await readerRoute(request, url, env, ctx);
   if (response.status === 500) return serverError();
   if (!isCacheablePath(url.pathname)) return response;
 
@@ -128,6 +125,12 @@ async function render(request: Request, env: Env, ctx: ExecutionContext) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/__void/ready") {
+      return finish(
+        Response.json({ ready: true, versionId: env.VERSION.id }),
+        url.protocol === "https:",
+      );
+    }
     // Workers Caching shares keys across hosts. Redirect before entering the cache.
     const early = checkRequest(request, url);
     if (early) return finish(early, url.protocol === "https:");

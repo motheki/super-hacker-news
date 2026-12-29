@@ -1,4 +1,3 @@
-import "server-only";
 import { deleteApp, initializeApp } from "firebase/app";
 import { forceWebSockets, get, getDatabase, goOffline, ref } from "firebase/database";
 import { parseOfficialItem, toOfficialPost, type OfficialItem } from "./codec";

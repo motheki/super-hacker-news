@@ -11,40 +11,33 @@
   "scripts": {
     "dev": "vp dev",
     "build": "vp build",
+    "analyze": "SHN_BUILD_REPORT=1 vp build",
     "start": "vp preview",
-    "deploy": "vinext-cloudflare deploy",
-    "previews": "vinext-cloudflare previews deploy",
-    "check": "bun run types && vp check",
-    "types": "cf workers types && vinext typegen"
+    "deploy": "void deploy --platform cloudflare",
+    "check": "void prepare && vp check --deny-warnings",
+    "postinstall": "void prepare",
+    "previews": "CLOUDFLARE_PREVIEW_BUILD=true vp build && cf previews deploy --prebuilt"
   },
   "dependencies": {
     "entities": "8.1.0",
     "firebase": "13.5.1",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-server-dom-webpack": "^19.3.1",
-    "sanitize-html": "^2.19.0",
-    "vinext": "^1.4.9"
+    "sanitize-html": "^2.19.0"
   },
   "devDependencies": {
-    "@cloudflare/vite-plugin": "^2.1.1",
     "@types/bun": "1.4.5",
     "@types/node": "26.6.12",
-    "@types/react": "19.3.4",
     "@types/sanitize-html": "^2.16.2",
-    "@vinext/cloudflare": "1.5.1",
-    "@vitejs/plugin-react": "^6.4.0",
-    "@vitejs/plugin-rsc": "^0.5.41",
-    "cf": "^1.1.0",
-    "typescript": "^7.0.2",
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.4000",
-    "vite-plus": "1.11.0"
+    "cf": "1.4.0",
+    "typescript": "^7.1.2",
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+    "vite-plus": "1.12.0",
+    "void": "1.21.1"
   },
   "overrides": {
-    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.0"
+    "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
   },
   "engines": {
-    "node": "^22.23.0 || ^24.22.0 || ^26.12.0"
+    "node": "^24.22.0 || >=26.12.0"
   },
   "packageManager": "bun@1.4.5"
 }

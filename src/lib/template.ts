@@ -1,4 +1,3 @@
-import "server-only";
 /**
  * A small HTML template tag. Interpolated strings are escaped; only `Markup`
  * values (other templates, or text passed through `raw`) are inserted as-is.
