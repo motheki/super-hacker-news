@@ -72,8 +72,8 @@ function collapse(strings: TemplateStringsArray) {
 export function html(strings: TemplateStringsArray, ...values: readonly Renderable[]) {
   const parts = collapse(strings);
   let output = parts[0] ?? "";
-  for (const [index, value] of values.entries()) {
-    output += render(value) + (parts[index + 1] ?? "");
+  for (let index = 0; index < values.length; index++) {
+    output += render(values[index]) + (parts[index + 1] ?? "");
   }
 
   return new Markup(output);

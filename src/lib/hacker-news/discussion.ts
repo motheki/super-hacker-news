@@ -12,10 +12,13 @@ export function readablePost(post: Post) {
       if (seen.has(item.id)) return false;
       seen.add(item.id);
       const segments = item.dead || item.deleted || !item.content ? [] : parseHnHtml(item.content);
-      const text = segments
-        .map((s) => (s.kind === "code" ? s.code : s.html.replaceAll(/<[^>]*>/gu, "")))
-        .join("")
-        .trim();
+      const text =
+        segments.length === 1 && segments[0]?.kind === "html"
+          ? segments[0].html.replaceAll(/<[^>]*>/gu, "").trim()
+          : segments
+              .map((s) => (s.kind === "code" ? s.code : s.html.replaceAll(/<[^>]*>/gu, "")))
+              .join("")
+              .trim();
       if (!text || /^\[(?:dead|deleted|flagged)\]$/iu.test(text)) {
         // Firebase counts live comments that HackerWeb replaces with this marker.
         // Dead and deleted items have no segments and cannot satisfy the count.
@@ -26,7 +29,7 @@ export function readablePost(post: Post) {
       const comments: Comment[] = [];
       const before = count;
       if (!visit(item.comments, comments)) return false;
-      // Keep only the sanitized body in the remote cache.
+      // Discard the original body once it has been sanitized.
       output.push({
         id: item.id,
         user: item.user,

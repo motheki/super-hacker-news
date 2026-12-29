@@ -1,13 +1,18 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
-import app from "vinext/server/app-router-entry";
+import { POST as repliesRoute } from "~/app/post/[postId]/replies/route";
+import { suggestRoute } from "~/routes/suggest";
+import { feedRoute } from "~/routes/feed";
+import { postRoute } from "~/routes/post";
+import { userRoute } from "~/routes/user";
+import { searchRoute } from "~/routes/search";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
-import { renderPage } from "~/lib/page-response";
 import { redirectHost } from "~/lib/redirect";
-import { secureResponse } from "~/lib/response";
-import { canonicalRoute, isCacheablePath } from "~/lib/route";
+import { deliverDocument, secureResponse } from "~/lib/response";
+import { canonicalRoute, isCacheablePath, isTopicName } from "~/lib/route";
 import { addServerTiming } from "~/lib/timing";
-import { notFound, redirect, serverError } from "~/routes/respond";
+import { notFound, redirect, serverError, unavailable } from "~/routes/respond";
 
+const METADATA_PATHS = new Set(["/robots.txt", "/sitemap.xml", "/manifest.webmanifest"]);
 const ALLOWED_METHODS = "GET, HEAD";
 
 function checkRequest(request: Request, url: URL) {
@@ -26,9 +31,29 @@ function checkRequest(request: Request, url: URL) {
     return notFound();
   }
 
-  if (request.headers.get("rsc") === "1") return null;
   const canonical = canonicalRoute(url);
   return canonical === null ? null : redirect(canonical, 308);
+}
+
+// Only metadata routes need the App Router and its remote cache context.
+function readerRoute(request: Request, url: URL) {
+  if (request.method === "POST") {
+    // checkRequest accepts POST only on /post/:postId/replies.
+    return repliesRoute(request, {
+      params: Promise.resolve({ postId: url.pathname.split("/")[2] ?? "" }),
+    });
+  }
+  if (url.pathname === "/search/suggest") return suggestRoute(url);
+  const [, section, id, extra] = url.pathname.split("/");
+  if (extra !== undefined || !section) return notFound();
+  if (section === "post" && id) return postRoute(id);
+  if (section === "user" && id) {
+    const name = decodeURIComponent(id);
+    return name.includes("/") ? notFound() : userRoute(name);
+  }
+  if (section === "search" && !id) return searchRoute(url);
+  if (isTopicName(section)) return feedRoute(section, id);
+  return METADATA_PATHS.has(url.pathname) ? null : notFound();
 }
 
 async function handle(
@@ -38,7 +63,13 @@ async function handle(
   ctx: ExecutionContext,
 ): Promise<Response> {
   const start = performance.now();
-  const response = await renderPage(request, () => app.fetch(request, env, ctx));
+  const page = readerRoute(request, url);
+  let response: Response;
+  if (page) response = await page;
+  else {
+    const { default: app } = await import("vinext/server/app-router-entry");
+    response = await app.fetch(request, env, ctx);
+  }
   if (response.status === 500) return serverError();
   if (!isCacheablePath(url.pathname)) return response;
 
@@ -87,7 +118,11 @@ async function render(request: Request, env: Env, ctx: ExecutionContext) {
     response = serverError();
   }
 
-  return finish(response, url.protocol === "https:", request.headers.get("rsc") !== "1");
+  return finish(
+    response,
+    url.protocol === "https:",
+    request.method === "GET" || request.method === "HEAD",
+  );
 }
 
 export default {
@@ -99,11 +134,15 @@ export default {
     // Share Top's cache entry and skip a network round trip on the home page.
     const target = url.pathname === "/" ? new Request(new URL("/top", url), request) : request;
     const start = performance.now();
-    // Flight payloads vary by router state. Never look them up in the shared HTML cache.
+    // CPU termination bypasses the renderer's own try/catch. The outer
+    // entrypoint still has its own budget to return an uncached retry page.
+    const fetchPage = () => ctx.exports.Renderer.fetch(target);
     const response =
-      target.headers.get("rsc") === "1"
-        ? await render(target, env, ctx)
-        : await ctx.exports.Renderer.fetch(target);
+      request.method === "GET" &&
+      url.pathname !== "/search/suggest" &&
+      !METADATA_PATHS.has(url.pathname)
+        ? await deliverDocument(fetchPage, () => finish(unavailable(), url.protocol === "https:"))
+        : await fetchPage();
     // Provider/render describe cache fill. Measure the current lookup outside the cache.
     const result = new Response(response.body, response);
     addServerTiming(result.headers, "delivery", performance.now() - start);

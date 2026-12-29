@@ -1,7 +1,7 @@
 import { html, raw } from "~/lib/template";
 import styles from "~/styles/global.css?inline";
 
-// Standalone fallback for failures outside the React renderer.
+// Standalone fallback for failures outside the normal page renderer.
 function message(title: string, heading: string, detail?: string) {
   return html`<!doctype html>
     <html lang="en">
@@ -34,5 +34,5 @@ export const unavailablePage = () =>
   message(
     "Temporarily unavailable",
     "Temporarily unavailable",
-    "Hacker News could not be reached. Try again shortly.",
+    "Super HN couldn’t load this page. Please try again shortly.",
   );

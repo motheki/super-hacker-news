@@ -1,14 +1,17 @@
-import { remainingCache, STATIC_CACHE } from "~/lib/cache";
-import { getBestStoryIds } from "~/lib/data";
+import { remainingCache, SITEMAP_CACHE, STATIC_CACHE } from "~/lib/cache";
+import { cacheLife } from "next/cache";
+import { RequestBudget } from "~/lib/hacker-news/budget";
+import { getOfficialBestStoryIds } from "~/lib/hacker-news/official";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { TOPICS } from "~/lib/topic";
 import { cachedResponse, unavailable } from "~/routes/respond";
 
-const BLOCKED_AI_CRAWLERS = [
+const BLOCKED_CRAWLERS = [
   "AI2Bot",
   "Amazonbot",
   "anthropic-ai",
   "Applebot-Extended",
+  "BacklinksExtendedBot",
   "Bytespider",
   "CCBot",
   "ChatGPT-User",
@@ -18,10 +21,13 @@ const BLOCKED_AI_CRAWLERS = [
   "cohere-ai",
   "DeepSeekBot",
   "Diffbot",
+  "Epochal-Search",
+  "ExaSearchBot",
   "FacebookBot",
   "Google-Extended",
   "GPTBot",
   "meta-externalagent",
+  "meta-webindexer",
   "OAI-SearchBot",
   "PerplexityBot",
   "Perplexity-User",
@@ -32,7 +38,7 @@ const BLOCKED_AI_CRAWLERS = [
  * name at a time, each a provider request and a render, and they were most of the
  * Worker's requests. They stay open to readers who follow a link to one.
  */
-const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n\n${BLOCKED_AI_CRAWLERS.map(
+const ROBOTS = `User-agent: *\nAllow: /\nDisallow: /cdn-cgi/\nDisallow: /user/\n\n${BLOCKED_CRAWLERS.map(
   (crawler) => `User-agent: ${crawler}\nDisallow: /`,
 ).join("\n\n")}\n\nSitemap: ${SITE_URL}/sitemap.xml\nHost: ${SITE_URL}\n`;
 
@@ -64,6 +70,18 @@ export const robotsRoute = () => cachedResponse(ROBOTS, "text/plain; charset=utf
 
 export const manifestRoute = () =>
   cachedResponse(MANIFEST, "application/manifest+json", STATIC_CACHE);
+
+async function getBestStoryIds() {
+  "use cache: remote";
+  const ids = await getOfficialBestStoryIds(new RequestBudget());
+  if (!ids?.length) throw new Error("Missing best stories");
+  cacheLife({
+    stale: 0,
+    revalidate: Math.floor(SITEMAP_CACHE.maxAge * 0.8),
+    expire: SITEMAP_CACHE.maxAge,
+  });
+  return { value: ids, policy: SITEMAP_CACHE, fetchedAt: Date.now() };
+}
 
 export async function sitemapRoute() {
   // A partial 200 would replace the last complete sitemap during a provider outage.
