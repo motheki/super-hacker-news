@@ -23,7 +23,9 @@
 
 ## Performance
 
-The Vite+ and Void build takes **594 ms** on the benchmark machine, down from 1,853 ms. The Worker ships 73% less JavaScript. On Top, the shared navigation and search code now arrives in one file. [Measurements, tradeoffs and reproduction steps](docs/performance.md) include the slower preview response times.
+Top can render from a shared snapshot even when the local HTML cache is empty. On a new discussion, the reader shows the first usable replies while it checks for more. The page includes its styles and the browser requests only the fonts it needs.
+
+The earlier [Vite+ and Void migration](docs/performance.md) measured a build time of **594 ms** on the benchmark machine, down from 1,853 ms. That release shipped 73% less Worker JavaScript. [Measurements, tradeoffs and reproduction steps](docs/performance.md) include the slower preview response times.
 
 ![Production build time, Worker bytes and browser script comparisons](docs/build.svg)
 
@@ -76,6 +78,9 @@ flowchart TD
     P --> L
     W -->|Search| S[Algolia]
     V -->|Sitemap IDs| K[(Workers KV)]
+    L -->|Top snapshot| K
+    C[Scheduled refresh] -->|Write Top| K
+    C -->|Warm popular discussions| R
     V -->|On KV miss| F[Firebase]
     L --> F
     L --> HW[HackerWeb]
@@ -84,71 +89,72 @@ flowchart TD
 
 The gateway maps `/` to `/top` internally so both share a cache entry. It redirects legacy hosts and noncanonical URLs before the cache lookup. For a document request, an empty `503` or a rejected renderer call produces a standalone retry page with `Retry-After: 60` and `Cache-Control: no-store`.
 
-The Worker builds each reader page once using [HTML templates](src/lib/template.ts). The browser receives complete HTML, including long comment trees. The [markup parser](src/lib/html.ts) handles common Hacker News paragraphs, links, italics and code directly. Unexpected or nested markup goes through `sanitize-html`. Browser modules add live search, hover prefetching, scroll restoration and reply updates.
+The Worker builds each reader page once using [HTML templates](src/lib/template.ts). The first document includes readable content even without client JavaScript. A discussion can start with a subset of its replies. The [markup parser](src/lib/html.ts) handles common Hacker News paragraphs, links, italics and code directly. Unexpected or nested markup goes through `sanitize-html`. Browser modules add live search, hover and press prefetching, scroll restoration and reply updates.
 
-| Route                                                  | Data and response                                                                                                                                                                                                                                                        |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `/`, `/top`, `/new`, `/ask`, `/show`                   | [HackerWeb](https://github.com/cheeaun/node-hnapi) returns one feed page. On failure, the Worker reads ranked IDs and fetches the selected items from the [official Firebase API](https://github.com/HackerNews/API). Append a page number from 2 to 10, as in `/ask/2`. |
-| `/post/{id}`                                           | Story and threaded comments. A comment ID redirects to its parent story with a `#comment-{id}` anchor.                                                                                                                                                                   |
-| `POST /post/{id}/replies`                              | The browser sends the comment IDs already on the page. The Worker returns missing replies as JSON or `204` if there are none.                                                                                                                                            |
-| `/user/{name}`                                         | Public profile from Firebase.                                                                                                                                                                                                                                            |
-| `/search`, `/search/suggest`                           | [Algolia HN Search](https://hn.algolia.com/api) supplies a full results page or an HTML fragment for the palette.                                                                                                                                                        |
-| `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest` | The Worker serves metadata directly. The sitemap combines the four feeds with Firebase’s best story IDs.                                                                                                                                                                 |
+| Route                                                  | Data and response                                                                                                                                                                                                                                                                                |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/`, `/top`, `/new`, `/ask`, `/show`                   | Top first checks KV. [HackerWeb](https://github.com/cheeaun/node-hnapi) supplies live feed pages. On failure, the Worker reads ranked IDs and fetches the selected items from the [official Firebase API](https://github.com/HackerNews/API). Append a page number from 2 to 10, as in `/ask/2`. |
+| `/post/{id}`                                           | Story and threaded comments. A comment ID redirects to its parent story with a `#comment-{id}` anchor.                                                                                                                                                                                           |
+| `POST /post/{id}/replies`                              | The browser sends the comment IDs already on the page. The Worker returns missing replies as JSON or `204` if there are none.                                                                                                                                                                    |
+| `/user/{name}`                                         | Public profile from Firebase.                                                                                                                                                                                                                                                                    |
+| `/search`, `/search/suggest`                           | [Algolia HN Search](https://hn.algolia.com/api) supplies a full results page or an HTML fragment for the palette.                                                                                                                                                                                |
+| `/sitemap.xml`, `/robots.txt`, `/manifest.webmanifest` | The Worker serves metadata directly. The sitemap combines the four feeds with Firebase’s best story IDs.                                                                                                                                                                                         |
 
 ## Discussions
 
-The [discussion loader](src/lib/hacker-news/post-loader.ts) gives [HNPWA](https://github.com/davideast/hnpwa-api) up to 500 ms to supply the requested story and readable comments. When it succeeds, readers can start reading while the browser checks for newer replies. Otherwise the Worker verifies the discussion before sending HTML.
+The [discussion loader](src/lib/hacker-news/post-loader.ts) gives [HNPWA](https://github.com/davideast/hnpwa-api) up to 60 ms to return readable replies on its own. On a miss or delay, the Worker starts HackerWeb and the Firebase story request in parallel. HNPWA can still win during that lookup. The Worker checks HackerWeb against Firebase, redirects comment IDs and rejects missing or hidden stories. If the Firebase request fails or exceeds 900 ms, the Worker gives the two providers up to 180 ms to supply a readable discussion for background verification.
+
+For slow discussions, the Worker starts a batch of up to four top-level Firebase replies once it has the story and 180 ms have elapsed, or sooner if both bulk providers fail. These reads get 600 ms with no retries. A bulk response can still win the race. A link to Hacker News stays available on partial and unchecked discussions. The initial request never waits for a recursive tree walk.
 
 ```mermaid
 sequenceDiagram
     participant B as Browser
     participant W as Worker
     participant H as HNPWA
-    participant V as Verified loader
+    participant A as HackerWeb and Firebase
     B->>W: GET /post/{id} on a cache miss
-    W->>H: Request story and comments
-    alt Readable story and replies within 500 ms
-        H-->>W: Populated discussion
-        W-->>B: HTML with a verification marker
-        opt JavaScript enabled
-            B->>W: POST displayed IDs to /post/{id}/replies
-            W->>V: Load a fresh discussion
-            V-->>W: Checked comment tree
-            W-->>B: Missing replies or 204
+    W->>H: Request discussion
+    opt No usable result within 60 ms
+        W->>A: Request discussion and story in parallel
+        opt Slow or missing discussion
+            W->>A: Request up to four ranked replies
         end
-    else Slow, empty or invalid result
-        W->>V: Verify using the existing HNPWA request
-        V-->>W: Checked comment tree
-        W-->>B: HTML with the discussion
+    end
+    W->>B: HTML with the first usable discussion or story
+    opt Partial or unchecked result and JavaScript enabled
+        B->>W: POST displayed IDs to /post/{id}/replies
+        W->>A: Verify against Firebase and provider trees
+        W->>B: Missing replies or 204
     end
 ```
 
 Verification compares HNPWA and HackerWeb trees with the Firebase story ID, top-level comment IDs and reply count. It rejects duplicates and preserves readable descendants of hidden comments. Feed counts can differ from discussion counts because the reader counts only visible comments and providers refresh at different times.
 
-The loader budgets **50 outbound requests** per load, including retries. Small discussions can race the two providers against a Firebase REST traversal with four reads in flight. If the tree exceeds the remaining REST budget, recovery can use one Firebase WebSocket for up to 500 reads in five seconds. Larger threads rely on provider snapshots. The loader can also recover up to four missing top-level comments directly from Firebase.
+The loader budgets **50 outbound requests** per load, including retries. During verification, small discussions can race the two providers against a Firebase REST traversal with four reads in flight. If the tree exceeds the remaining REST budget, recovery can use one Firebase WebSocket for up to 500 reads in five seconds. Larger threads rely on provider snapshots. The loader can also recover up to four missing top-level comments directly from Firebase.
 
-The [reply handler](src/routes/replies.ts) returns sanitized articles in parent-first order. The [browser](src/client/replies.ts) appends them under the right parents and updates counts and sibling links. Existing selections, collapsed threads and the reading position survive the update. If verification fails, the original HTML stays readable.
+The [reply handler](src/routes/replies.ts) returns sanitized articles in parent-first order. The [browser](src/client/replies.ts) appends them under the right parents and updates counts and sibling links. Existing selections, collapsed threads and the reading position survive the update. If Firebase confirms a removal, the reader masks the removed text and keeps visible children. A missing story clears the preview. If verification fails, the original HTML stays readable.
 
 ## Caching
 
-[Cache policies](src/lib/cache.ts) set separate lifetimes for the browser and the edge. Requests refresh the cache on demand. There is no scheduled warmer.
+[Cache policies](src/lib/cache.ts) set separate lifetimes for the browser and the edge. The [production refresh](src/lib/front-page.ts) runs every two minutes. It saves one Top snapshot and requests up to four of the highest-ranked discussions with comments through the same [tiered renderer cache](https://developers.cloudflare.com/workers/cache/) used for navigation. Other pages fill on demand.
 
-| Response                                        | Fresh at the edge | Extra time while refreshing |
-| ----------------------------------------------- | ----------------: | --------------------------: |
-| New                                             |              15 s |                         5 s |
-| Top, first page                                 |              20 s |                        10 s |
-| Other feed pages, search and suggestions        |              60 s |                        30 s |
-| Profiles                                        |             5 min |                       1 min |
-| Unverified, lagging or supplemented discussions |              15 s |                         0 s |
-| Other discussions under 1 day old               |              30 s |                       1 min |
-| Other discussions from 1 to under 30 days old   |             2 min |                       2 min |
-| Other discussions at least 30 days old          |            20 min |                       5 min |
-| Sitemap                                         |            1 hour |                       1 day |
-| Robots file and manifest                        |             1 day |                       1 day |
+| Response                                      | Fresh at the edge | Extra time while refreshing |
+| --------------------------------------------- | ----------------: | --------------------------: |
+| New                                           |              20 s |                        40 s |
+| Top, first page                               |       Up to 1 min |                       2 min |
+| Other feed pages                              |              90 s |                       2 min |
+| Search and suggestions                        |             1 min |                        30 s |
+| Profiles                                      |             5 min |                       1 min |
+| Unverified or lagging discussions             |              90 s |                       2 min |
+| Other discussions under 1 day old             |             2 min |                       3 min |
+| Other discussions from 1 to under 30 days old |             5 min |                      10 min |
+| Other discussions at least 30 days old        |            1 hour |                      1 hour |
+| Sitemap                                       |            1 hour |                       1 day |
+| Robots file and manifest                      |             1 day |                       1 day |
 
-- **Browser** — HTML stays fresh for up to 15 seconds. Some feeds and discussions allow a short background refresh within the remaining freshness window. Suggestions last a minute. [Static asset headers](public/_headers) give hashed files a year and icons at fixed URLs a day.
+- **Browser** — Feed and discussion HTML stays fresh for up to 30 seconds. Most can refresh in the background. Search and profiles stay fresh for 15 seconds, suggestions for a minute. [Static asset headers](public/_headers) give hashed files a year and icons at fixed URLs a day.
 - **Renderer** — Cloudflare reads `Cloudflare-CDN-Cache-Control` on eligible `200` responses. It can reuse a successful response for five minutes after expiry on an upstream error. Redirects, failures and per-reader reply checks use `no-store`.
-- **Workers KV** — Only the [sitemap loader](src/lib/sitemap.ts) uses `SITEMAP`. Its story IDs become eligible for refresh after 48 minutes and expire after an hour. The sitemap’s edge lifetime accounts for the age of those IDs.
+- **Workers KV** — The existing `SITEMAP` namespace keeps [sitemap IDs](src/lib/sitemap.ts) and Top under distinct keys. Top expires after four minutes. If KV takes more than 40 ms, a live request races the lookup. Missing or invalid snapshots go straight to the API. A response can outlive the snapshot during revalidation or an outage, and upstream providers also cache their data. The schedule budgets 720 writes per day, leaving room for hourly sitemap updates under the [free account limit](https://developers.cloudflare.com/kv/platform/limits/).
 
 ## Project map
 
@@ -164,7 +170,7 @@ The [reply handler](src/routes/replies.ts) returns sanitized articles in parent-
 
 ## Deployment
 
-Cloudflare Workers Builds watches all paths. Leave its separate build command empty. Each deploy script builds its own target.
+Cloudflare Workers Builds watches all paths and caches Bun dependencies. Leave its separate build command empty. Each deploy script builds its own target.
 
 ```mermaid
 flowchart LR
@@ -177,7 +183,7 @@ flowchart LR
 
 [`vite.config.ts`](vite.config.ts) configures `voidPlugin()`, asset URLs, minification and strict checks. [`void.config.ts`](void.config.ts) owns the Worker, custom domain, version metadata, cache, KV and observability. Commit [`void.lock.json`](void.lock.json) for the existing deployment. Keep generated `.void/`, `.void-wrangler.jsonc` and `.cloudflare/` files local.
 
-- **Preview** — `bun run previews` builds with Cloudflare’s preview flag and runs `cf previews deploy --prebuilt`. [Void’s preview flag](https://void.cloud/reference/cli/deploy#void-deploy-preview) supports static sites and SPAs. This Worker needs a dynamic preview. It has no production domain or KV binding and reads the sitemap directly from Firebase. Use the deployment-specific URL for benchmarks. To check preview types locally, run `CLOUDFLARE_PREVIEW_BUILD=true bun run check`. A preview build also writes preview settings to `void.lock.json`. Run `bun run build` afterward to restore the production lockfile and binding types before committing.
+- **Preview** — `bun run previews` builds with Cloudflare’s preview flag and runs `cf previews deploy --prebuilt`. [Void’s preview flag](https://void.cloud/reference/cli/deploy#void-deploy-preview) supports static sites and SPAs. This Worker needs a dynamic preview. It has no production domain, schedule or KV binding and uses live providers instead. Use the deployment-specific URL for benchmarks. To check preview types locally, run `CLOUDFLARE_PREVIEW_BUILD=true bun run check`. A preview build also writes preview settings to `void.lock.json`. Run `bun run build` afterward to restore the production lockfile and binding types before committing.
 - **Production** — Merging to `master` runs `bun run deploy` (`void deploy --platform cloudflare`). Void builds, stages a Worker version and checks `GET /__void/ready` before switching traffic. The gateway returns the version ID with `no-store`. Verify `/top`, `/sitemap.xml` and the hashed assets separately. A readiness check only verifies the running version.
 - **Operations** — Use `bun run void cloudflare status` to check access. For a manual deploy, run `bun run void connect --platform cloudflare` once with access to the existing account. In CI use Cloudflare credentials with Worker, domain and KV access. Inspect the live version with `bun run void project status` before retrying a failed rollout. See [readiness and rollback](https://void.cloud/integrations/cloudflare#readiness-and-rollback).
 
@@ -195,4 +201,4 @@ Compare `Server-Timing` with `X-HN-Rendered-At`. On a cache hit, `provider` and 
 
 ## Attribution and license
 
-Based on [Better HN](https://github.com/pajecawav/better-hn) by [pajecawav](https://github.com/pajecawav). Original copyright retained. IBM Plex fonts are distributed under the [SIL Open Font License](public/fonts/OFL.txt). [MIT license](LICENSE).
+Based on [Better HN](https://github.com/pajecawav/better-hn) by [pajecawav](https://github.com/pajecawav). Original copyright retained. The Super HN Wordmark subset contains the letters of the masthead from IBM Plex Serif Bold. It and the original IBM Plex fonts are distributed under the [SIL Open Font License](public/fonts/OFL.txt). [MIT license](LICENSE).

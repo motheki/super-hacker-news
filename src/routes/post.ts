@@ -38,7 +38,10 @@ export function postRoute(id: string) {
         {
           path: canonical,
           title: post.title,
-          description: `${post.points} points and ${post.comments_count} comments on Hacker News.`,
+          description:
+            post.commentsLagging && !post.comments_count
+              ? `${post.points} points on Hacker News.`
+              : `${post.points} points and ${post.comments_count} comments on Hacker News.`,
           openGraphType: "article",
           structuredData,
           head: html`<script
@@ -47,7 +50,7 @@ export function postRoute(id: string) {
             ${attrs({ "data-verify-post": "needsVerification" in target ? post.id : undefined })}
           ></script>`,
         },
-        postContent(post),
+        postContent(post, "needsVerification" in target),
       );
     },
   );

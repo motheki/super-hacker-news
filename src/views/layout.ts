@@ -4,8 +4,7 @@ import socialImage from "~/assets/super-hn-social.png?url";
 import readerScript from "~/client/reader.ts?worker&url";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";
 import { type Markup, type Renderable, html, raw } from "~/lib/template";
-import stylesheet from "~/styles/global.css?url";
-import { fontLinks } from "~/views/fonts";
+import stylesheet from "~/styles/global.css?inline";
 import { header } from "~/views/header";
 import { palette } from "~/views/palette";
 
@@ -22,6 +21,9 @@ export interface PageOptions {
 }
 
 const dialog = palette();
+// Inline only Vite's build-time CSS. It includes the font faces, so the
+// browser can paint fallback text and request just the weights in use.
+const styles = html`<style>${raw(stylesheet)}</style>`;
 const WEBSITE_DATA = {
   "@context": "https://schema.org",
   "@type": "WebSite",
@@ -52,10 +54,9 @@ export function layout(options: PageOptions, content: Renderable) {
         <meta charset="UTF-8" />
         <meta name="color-scheme" content="light dark" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
-        ${fontLinks}
         <meta name="theme-color" content="#fffdf9" media="(prefers-color-scheme: light)" />
         <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
-        <link rel="stylesheet" href="${stylesheet}" />
+        ${styles}
         <meta name="description" content="${description}" />
         ${noindex && html`<meta name="robots" content="noindex, follow" />`}
         <meta name="application-name" content="${SITE_NAME}" />

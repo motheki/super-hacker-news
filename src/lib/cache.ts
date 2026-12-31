@@ -6,6 +6,7 @@ export interface CachePolicy {
   readonly maxAge: number;
   readonly swr: number;
   readonly browserSwr?: number;
+  readonly browserMaxAge?: number;
 }
 
 /**
@@ -17,20 +18,20 @@ export const NO_STORE = "no-store";
 
 /** New changes most frequently. */
 export function getFeedCache(topic: string, page: number): CachePolicy {
-  if (topic === "top" && page === 1) return { maxAge: 20, swr: 10, browserSwr: 5 };
-  if (topic === "new") return { maxAge: 15, swr: 5 };
-  return { maxAge: 60, swr: 30, browserSwr: 15 };
+  if (topic === "top" && page === 1) return { maxAge: 60, swr: 120, browserSwr: 30 };
+  if (topic === "new") return { maxAge: 20, swr: 40 };
+  return { maxAge: 90, swr: 120, browserSwr: 60 };
 }
 
-export const SEARCH_CACHE: CachePolicy = { maxAge: 60, swr: 30 };
-export const USER_CACHE: CachePolicy = { maxAge: 300, swr: 60 };
+export const SEARCH_CACHE: CachePolicy = { maxAge: 60, swr: 30, browserMaxAge: 15 };
+export const USER_CACHE: CachePolicy = { maxAge: 300, swr: 60, browserMaxAge: 15 };
 export const SITEMAP_CACHE: CachePolicy = { maxAge: 3_600, swr: 86_400 };
 /** For responses that only change with a deploy. Cached entries are not reused across Worker versions. */
 export const STATIC_CACHE: CachePolicy = { maxAge: 86_400, swr: 86_400 };
 
-const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 30, swr: 60, browserSwr: 15 };
-const SETTLED_POST_CACHE: CachePolicy = { maxAge: 120, swr: 120, browserSwr: 15 };
-const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 1_200, swr: 300, browserSwr: 15 };
+const ACTIVE_POST_CACHE: CachePolicy = { maxAge: 120, swr: 180, browserSwr: 90 };
+const SETTLED_POST_CACHE: CachePolicy = { maxAge: 300, swr: 600, browserSwr: 240 };
+const ARCHIVED_POST_CACHE: CachePolicy = { maxAge: 3_600, swr: 3_600, browserSwr: 600 };
 
 /** A KV hit must not restart the freshness window at the edge. */
 export function remainingCache(
@@ -62,7 +63,7 @@ export function setCacheHeaders(
 }
 
 export function getPostCache(postTime: number, now: number, commentsLagging = false): CachePolicy {
-  if (commentsLagging) return { maxAge: 15, swr: 0 };
+  if (commentsLagging) return { maxAge: 90, swr: 120, browserSwr: 60 };
   const age = Math.max(0, now - postTime);
   if (age < ACTIVE_POST_SECONDS) return ACTIVE_POST_CACHE;
   if (age < ARCHIVED_POST_SECONDS) return SETTLED_POST_CACHE;

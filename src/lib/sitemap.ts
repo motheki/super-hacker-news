@@ -1,3 +1,4 @@
+import type { ExecutionContext, KVNamespace } from "void/cloudflare";
 import { SITEMAP_CACHE } from "./cache";
 import { RequestBudget } from "./hacker-news/budget";
 import { parseNumberArray } from "./hacker-news/codec";

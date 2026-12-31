@@ -1,3 +1,4 @@
+import type { ExecutionContext, ExportedHandler, KVNamespace } from "void/cloudflare";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import { repliesRoute } from "~/routes/replies";
 import { manifestRoute, robotsRoute, sitemapRoute } from "~/routes/meta";
@@ -7,6 +8,7 @@ import { postRoute } from "~/routes/post";
 import { userRoute } from "~/routes/user";
 import { searchRoute } from "~/routes/search";
 import { EDGE_CACHE_HEADER, NO_STORE } from "~/lib/cache";
+import { refreshFrontPage } from "~/lib/front-page";
 import { redirectHost } from "~/lib/redirect";
 import { deliverDocument, secureResponse } from "~/lib/response";
 import { canonicalRoute, isCacheablePath, isTopicName } from "~/lib/route";
@@ -55,7 +57,7 @@ function readerRoute(request: Request, url: URL, env: Env, ctx: ExecutionContext
     return name.includes("/") ? notFound() : userRoute(name);
   }
   if (section === "search" && !id) return searchRoute(url);
-  if (isTopicName(section)) return feedRoute(section, id);
+  if (isTopicName(section)) return feedRoute(section, id, env.SITEMAP);
   return notFound();
 }
 
@@ -123,6 +125,11 @@ async function render(request: Request, env: Env, ctx: ExecutionContext) {
 }
 
 export default {
+  async scheduled(_event, env, ctx) {
+    if (env.SITEMAP) {
+      await refreshFrontPage(env.SITEMAP, (url) => ctx.exports.Renderer.fetch(url));
+    }
+  },
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     if (request.method === "GET" && url.pathname === "/__void/ready") {

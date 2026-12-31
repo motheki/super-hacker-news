@@ -18,6 +18,6 @@ export async function documentResponse<T>(
   addServerTiming(headers, "provider", performance.now() - start);
   const body = render(data.value);
   if (body instanceof Response) return body;
-  setCacheHeaders(headers, remainingCache(data), 15);
+  setCacheHeaders(headers, remainingCache(data), data.policy.browserMaxAge ?? 30);
   return new Response(body, { headers });
 }

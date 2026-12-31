@@ -1,3 +1,5 @@
+import type { KVNamespace } from "void/cloudflare";
+import { loadFrontPage } from "~/lib/front-page";
 import { type CachePolicy, getFeedCache, getPostCache, USER_CACHE } from "~/lib/cache";
 import { fetchTopicItems } from "~/lib/hacker-news";
 import { RequestBudget } from "~/lib/hacker-news/budget";
@@ -12,8 +14,10 @@ function snapshot<T>(value: T, policy: CachePolicy) {
   return { value, policy, fetchedAt: Date.now() };
 }
 
-export async function getTopicItems(topic: AvailableTopic, page: number) {
-  const items = await fetchTopicItems(topic.value, page);
+export async function getTopicItems(topic: AvailableTopic, page: number, kv?: KVNamespace) {
+  const live = () => fetchTopicItems(topic.value, page);
+  if (kv && topic.name === "top" && page === 1) return loadFrontPage(kv, live);
+  const items = await live();
   if (!items?.length) {
     if (page > 1) throw new DataMissingError();
     throw new Error("Empty first page");
