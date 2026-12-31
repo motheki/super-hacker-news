@@ -25,8 +25,11 @@ export function storySource({ domain, user }: Story, externalUrl: string | null)
 
 const commentCount = (count: number) => `${count} ${count === 1 ? "comment" : "comments"}`;
 
-export function storyStats({ points, comments_count, time_ago }: Story, linkToComments = false) {
-  const count = commentCount(comments_count);
+export function storyStats(
+  { points, comments_count, time_ago, commentsLagging }: Story & { commentsLagging?: boolean },
+  linkToComments = false,
+) {
+  const count = commentsLagging && !comments_count ? "Discussion" : commentCount(comments_count);
   return html`<span class="meta story-stats">
     <span>${time_ago}</span>
     ${points != null && html`<span>${points} ${points === 1 ? "point" : "points"}</span>`}

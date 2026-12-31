@@ -1,12 +1,16 @@
+import { within } from "~/lib/timing";
 import { isRootItemType, resolveRootItemId } from "~/lib/item";
 import type { Post } from "~/lib/post";
 import { getHackerWebPost, getHnpwaPost } from "./aggregated";
-import { RequestBudget, SubrequestBudgetError } from "./budget";
+import { RequestBudget } from "./budget";
 import { toOfficialPost, type OfficialItem } from "./codec";
 import { readablePost } from "./discussion";
 import { getOfficialItem, getOfficialPost, getOfficialPostSummary } from "./official";
 
-const SHORTCUT_MS = 500;
+// The fast HNPWA path took ~36 ms in replay. Hedge slower requests while
+// keeping the common case to one fetch. Reuse every request in the race.
+const SHORTCUT_MS = 60;
+const PREVIEW_AFTER_MS = 180;
 const BULK_HEAD_START_MS = 250;
 // In local replays a 103-reply race spent 122 extra reads to save only 7%.
 // Reserve larger walks for actual bulk failures.
@@ -14,14 +18,66 @@ const MAX_RACED_REPLIES = 80;
 const LARGE_THREAD_RETRY_MS = 24_000;
 const MAX_REALTIME_READS = 500;
 const MAX_MISSING_ROOTS = 4;
-const ROOT_REPAIR_MS = 150;
-const SNAPSHOT_GRACE_MS = 500;
+// Firebase reads took 282 ms at the sampled median and 570 ms at p95.
+const ROOT_BATCH_MS = 600;
 const BACKGROUND_GRACE_MS = 2_000;
 
 interface Selection {
   provider: "official" | "hackerwebapp" | "hnpwa" | "firebase-websocket";
   post: Post;
   snapshot?: Post;
+  removed?: number[];
+}
+
+async function firstAvailable<T>(a: Promise<T | null>, b: Promise<T | null>) {
+  const first = await Promise.race([a, b]);
+  if (first !== null) return first;
+  const [left, right] = await Promise.all([a, b]);
+  return left ?? right;
+}
+
+// A batch contains only siblings. Ignore child links here, including any
+// malformed links that point back into this batch.
+async function readRoots(
+  root: OfficialItem,
+  ids: readonly number[],
+  budget: RequestBudget,
+  signal?: AbortSignal,
+) {
+  const timeout = AbortSignal.timeout(ROOT_BATCH_MS);
+  const deadline = signal ? AbortSignal.any([signal, timeout]) : timeout;
+  const unique = [...new Set(ids)].filter(
+    (id) => Number.isSafeInteger(id) && id > 0 && id !== root.id,
+  );
+  const items = await Promise.all(
+    unique.map((id) => getOfficialItem(id, budget, deadline, 0).catch(() => null)),
+  );
+  const roots = new Map<number, OfficialItem>();
+  for (const item of items) {
+    if (item?.type === "comment" && item.parent === root.id && !item.dead && !item.deleted)
+      roots.set(item.id, { ...item, kids: undefined });
+  }
+  return { roots, hasChildren: items.some((item) => item?.kids?.length) };
+}
+
+// A slow bulk provider should never put a full tree walk on the initial
+// page's critical path. Fetch one ranked batch and let /replies fill gaps.
+async function previewRoots(
+  root: OfficialItem,
+  summary: Post,
+  budget: RequestBudget,
+  signal: AbortSignal,
+): Promise<Selection> {
+  const ids =
+    root.kids?.slice(0, Math.min(MAX_MISSING_ROOTS, budget.snapshot().subrequestsRemaining)) ?? [];
+  const { roots, hasChildren } = await readRoots(root, ids, budget, signal);
+  const tree = toOfficialPost(root, roots, Math.floor(Date.now() / 1000));
+  const post = (tree && readablePost(tree)?.post) ?? summary;
+  const complete =
+    post.comments_count === root.descendants &&
+    post.comments_count === root.kids?.length &&
+    !hasChildren;
+  return { provider: "official", post: { ...post, commentsLagging: !complete } };
 }
 
 // Firebase can list new top-level IDs before its count changes. Check a
@@ -35,15 +91,7 @@ async function fillMissingRoots(root: OfficialItem, selected: Selection, budget:
   if (!missing.length || missing.length > MAX_MISSING_ROOTS || !budget.canTake(missing.length))
     return post;
 
-  const signal = AbortSignal.timeout(ROOT_REPAIR_MS);
-  const items = await Promise.all(
-    missing.map((id) => getOfficialItem(id, budget, signal).catch(() => null)),
-  );
-  const additions = new Map<number, OfficialItem>();
-  for (const item of items) {
-    if (item?.type === "comment" && item.parent === root.id && !item.dead && !item.deleted)
-      additions.set(item.id, item);
-  }
+  const { roots: additions } = await readRoots(root, missing, budget);
   if (!additions.size) return post;
   const extra = toOfficialPost(root, additions, Math.floor(Date.now() / 1000));
   for (const item of extra?.comments ?? []) comments.set(item.id, item);
@@ -58,32 +106,17 @@ async function fillMissingRoots(root: OfficialItem, selected: Selection, budget:
 
 // Only a verified result can win immediately. Allow a short window for a
 // better snapshot when the first usable tree trails the official count.
-async function bestSnapshot(
-  a: Promise<Selection | null>,
-  b: Promise<Selection | null>,
-  graceMs: number,
-) {
-  const first = await Promise.race([a, b]);
-  if (!first) {
-    const [left, right] = await Promise.all([a, b]);
-    return left ?? right;
-  }
-  if (!first.post.commentsLagging) return first;
-
-  const deadline = Promise.withResolvers<null>();
-  const timer = setTimeout(() => deadline.resolve(null), graceMs);
-  try {
-    const both = await Promise.race([Promise.all([a, b]), deadline.promise]);
-    const other = both?.find((item) => item !== first);
-    if (
-      other &&
-      (!other.post.commentsLagging || other.post.comments_count > first.post.comments_count)
-    )
-      return other;
-    return first;
-  } finally {
-    clearTimeout(timer);
-  }
+async function bestSnapshot(a: Promise<Selection | null>, b: Promise<Selection | null>) {
+  const first = await firstAvailable(a, b);
+  if (!first?.post.commentsLagging) return first;
+  const both = await within(Promise.all([a, b]), BACKGROUND_GRACE_MS);
+  const other = both?.find((item) => item !== first);
+  if (
+    other &&
+    (!other.post.commentsLagging || other.post.comments_count > first.post.comments_count)
+  )
+    return other;
+  return first;
 }
 
 async function selectDiscussion(
@@ -91,9 +124,7 @@ async function selectDiscussion(
   walk: () => Promise<Selection>,
   delayMs: number,
 ) {
-  const delay = Promise.withResolvers<undefined>();
-  const timer = setTimeout(() => delay.resolve(undefined), delayMs);
-  const first = await Promise.race([bulk, delay.promise]).finally(() => clearTimeout(timer));
+  const first = await within(bulk, delayMs);
   if (first !== undefined) return first ?? walk();
 
   // A slow bulk response can still win. Neither a failed walk nor an
@@ -115,47 +146,62 @@ export async function fetchPostTarget(
   const start = performance.now();
   const controller = new AbortController();
   const { signal } = controller;
-  // Share this request with the verified fallback if HNPWA misses its head start.
-  // Always reserve a request for Firebase, including on a reduced budget.
-  const hnpwa = budget.canTake(2)
-    ? getHnpwaPost(postId, budget, signal)
-        .then((candidate) => {
-          if (signal.aborted || candidate?.id !== postId) return null;
-          const tree = readablePost(candidate);
-          return tree ? { candidate, tree } : null;
-        })
-        .catch(() => null)
-    : Promise.resolve(null);
-  if (mode === "initial") {
-    const deadline = Promise.withResolvers<null>();
-    const timer = setTimeout(() => deadline.resolve(null), SHORTCUT_MS);
-    const first = await Promise.race([hnpwa, deadline.promise]).finally(() => clearTimeout(timer));
-    if (
-      first?.tree.post.comments_count &&
-      first.candidate.title.trim() &&
-      first.candidate.user.trim()
-    ) {
-      console.info(
-        JSON.stringify({
-          event: "hn.post_selection",
-          postId,
-          provider: "hnpwa-shortcut",
-          durationMs: performance.now() - start,
-          ...budget.snapshot(),
-        }),
-      );
-      return { kind: "post", post: first.tree.post, needsVerification: true } as const;
-    }
-  }
-
-  const rootRequest = getOfficialItem(postId, budget);
-  const hackerWeb = budget.canTake(1)
-    ? getHackerWebPost(postId, budget, signal).catch(() => undefined)
-    : Promise.resolve(null);
   let provider = "official";
   let commentsLagging = false;
+  const prepare = (
+    candidate: Awaited<ReturnType<typeof getHackerWebPost>> | undefined,
+    source: "hackerwebapp" | "hnpwa",
+  ) => {
+    if (signal.aborted || candidate?.id !== postId) return null;
+    if (mode === "initial" && (!candidate.title.trim() || !candidate.user.trim())) return null;
+    const tree = readablePost(candidate);
+    return tree?.post.comments_count ? { candidate, source, tree } : null;
+  };
+  type Snapshot = NonNullable<ReturnType<typeof prepare>>;
+  const shortcut = ({ source, tree }: Snapshot) => {
+    provider = source + "-shortcut";
+    return { kind: "post", post: tree.post, needsVerification: true } as const;
+  };
   try {
-    const root = await rootRequest;
+    // Reserve one request for Firebase even with a reduced budget.
+    const hnpwa = budget.canTake(2)
+      ? getHnpwaPost(postId, budget, signal)
+          .then((candidate) => prepare(candidate, "hnpwa"))
+          .catch(() => null)
+      : Promise.resolve(null);
+    if (mode === "initial") {
+      const first = await within(hnpwa, SHORTCUT_MS);
+      if (first) return shortcut(first);
+    }
+
+    const rootRequest =
+      mode === "initial"
+        ? getOfficialItem(postId, budget, AbortSignal.any([signal, AbortSignal.timeout(900)]))
+        : getOfficialItem(postId, budget, signal);
+    const hackerWeb = budget.canTake(1)
+      ? getHackerWebPost(postId, budget, signal).catch(() => undefined)
+      : Promise.resolve(null);
+    let root: OfficialItem | null;
+    try {
+      if (mode === "initial") {
+        const first = await Promise.race([rootRequest.then(() => null), hnpwa]);
+        if (first) return shortcut(first);
+      }
+      root = await rootRequest;
+    } catch (error) {
+      // A failed Firebase lookup differs from an explicit deletion or 404.
+      if (mode === "initial") {
+        const fallback = await within(
+          firstAvailable(
+            hnpwa,
+            hackerWeb.then((c) => prepare(c, "hackerwebapp")),
+          ),
+          PREVIEW_AFTER_MS,
+        );
+        if (fallback) return shortcut(fallback);
+      }
+      throw error;
+    }
     if (!root) return null;
     if (!isRootItemType(root.type)) {
       controller.abort();
@@ -171,27 +217,26 @@ export async function fetchPostTarget(
       return { kind: "post", post: summary } as const;
     }
 
-    const size = Math.max(root.descendants ?? 0, root.kids?.length ?? 0);
-    const canUseRest = budget.canTake(size);
-    const canUseSocket = !canUseRest && size <= MAX_REALTIME_READS && budget.canTake(1);
-    const verify = (
-      candidate: Awaited<ReturnType<typeof getHackerWebPost>> | undefined,
-      source: "hackerwebapp" | "hnpwa",
-      prepared?: NonNullable<ReturnType<typeof readablePost>>,
-    ): Selection | null => {
-      if (signal.aborted) return null;
-      if (root.descendants === undefined || candidate?.id !== postId) return null;
-      const topLevel = new Set(root.kids);
+    const topLevel = new Set(root.kids);
+    const verify = (snapshot: Snapshot | null): Selection | null => {
+      if (signal.aborted || !snapshot) return null;
+      const { candidate, source, tree } = snapshot;
       if (!candidate.comments.every((c) => topLevel.has(c.id))) return null;
-      const tree = prepared ?? readablePost(candidate);
-      if (!tree?.post.comments_count || tree.accountedCount > root.descendants) return null;
-      // Providers cache whole trees while Firebase's count keeps advancing.
-      // For an older snapshot, require every advertised node, including tombstones.
-      const lagging = tree.accountedCount < root.descendants;
-      if (lagging && candidate.reportedCount !== candidate.comments_count) return null;
+      if (root.descendants !== undefined && tree.accountedCount > root.descendants) return null;
+      let lagging = tree.accountedCount !== root.descendants;
+      if (mode === "initial") {
+        // Initial pages may show partial trees. Check for missing roots even
+        // when the provider and Firebase happen to agree on a reply count.
+        lagging ||= candidate.comments.length !== topLevel.size;
+      } else {
+        if (root.descendants === undefined) return null;
+        // For a verified older snapshot, require every advertised node.
+        if (lagging && candidate.reportedCount !== candidate.comments_count) return null;
+      }
       return {
         provider: source,
         snapshot: candidate,
+        removed: tree.removed,
         post: {
           ...summary,
           comments: tree.post.comments,
@@ -200,13 +245,32 @@ export async function fetchPostTarget(
         },
       };
     };
+    if (mode === "initial") {
+      const hackerWebPreview = hackerWeb
+        .then((candidate) => prepare(candidate, "hackerwebapp"))
+        .catch(() => null);
+      const selected = await selectDiscussion(
+        firstAvailable(hnpwa.then(verify), hackerWebPreview.then(verify)),
+        () => previewRoots(root, summary, budget, signal),
+        start + PREVIEW_AFTER_MS - performance.now(),
+      );
+      provider = selected.provider;
+      commentsLagging = selected.post.commentsLagging ?? false;
+      return commentsLagging
+        ? ({ kind: "post", post: selected.post, needsVerification: true } as const)
+        : ({ kind: "post", post: selected.post } as const);
+    }
+
+    const size = Math.max(root.descendants ?? 0, root.kids?.length ?? 0);
+    const canUseRest = budget.canTake(size);
+    const canUseSocket = !canUseRest && size <= MAX_REALTIME_READS && budget.canTake(1);
     // When both trees arrived before Firebase, check HNPWA first and skip
     // sanitizing the second tree if we already have a complete discussion.
     let hnpwaVerified = false;
     const snapshot = bestSnapshot(
       hnpwa.then((result) => {
         if (!result) return null;
-        const selection = verify(result.candidate, "hnpwa", result.tree);
+        const selection = verify(result);
         hnpwaVerified = selection !== null && !selection.post.commentsLagging;
         return selection;
       }),
@@ -218,14 +282,17 @@ export async function fetchPostTarget(
             () => null,
           );
         }
-        return verify(candidate, "hackerwebapp");
+        return verify(prepare(candidate, "hackerwebapp"));
       }),
-      mode === "verified" ? BACKGROUND_GRACE_MS : SNAPSHOT_GRACE_MS,
     );
-    const preferred = canUseRest
-      ? snapshot.then((result) => (result?.post.commentsLagging ? null : result))
-      : snapshot;
+    const preferred =
+      canUseRest || canUseSocket
+        ? snapshot.then((result) => (result?.post.commentsLagging ? null : result))
+        : snapshot;
 
+    // A slower sibling must not erase a deletion already confirmed by
+    // Firebase when the bulk result wins or an individual read fails.
+    const removed = new Set<number>();
     const walk = async (): Promise<Selection> => {
       if (!canUseRest && !canUseSocket)
         throw new Error("The official comment tree exceeds the request budget");
@@ -237,51 +304,40 @@ export async function fetchPostTarget(
           budget.take();
           tree = await getRealtimePost(root, MAX_REALTIME_READS);
         } else {
-          tree = await getOfficialPost(root, budget, signal);
+          tree = await getOfficialPost(root, budget, signal, removed);
         }
       } catch (error) {
-        // Retries and deleted items can exceed the initial estimate.
-        if (!(error instanceof SubrequestBudgetError)) throw error;
+        // A missing child or a failed read need not discard verified replies
+        // that were absent from the initial preview.
         const fallback = await snapshot;
         if (!fallback) throw error;
         return fallback;
       }
-      const post = tree && readablePost(tree)?.post;
-      if (!post || (!post.comments_count && root.descendants)) {
-        throw new Error("Missing official replies");
-      }
-      // A parent can lag the story count. Give a complete bulk tree priority,
-      // but keep reachable replies if moderation or API lag prevents a match.
-      if (post.comments_count < (root.descendants ?? 0)) {
+      const live = tree && readablePost(tree);
+      if (!live) throw new Error("Missing official replies");
+      // A lagging parent can omit children. Explicit Firebase removals,
+      // however, take precedence over a snapshot with a matching count.
+      if (!live.removed.length && live.post.comments_count < (root.descendants ?? 0)) {
         const complete = await preferred;
-        if (
-          complete &&
-          (!complete.post.commentsLagging || complete.post.comments_count >= post.comments_count)
-        )
-          return complete;
+        if (complete) return complete;
       }
-      return { provider: canUseSocket ? "firebase-websocket" : "official", post };
+      return {
+        provider: canUseSocket ? "firebase-websocket" : "official",
+        post: { ...live.post, commentsLagging: live.accountedCount !== root.descendants },
+        removed: live.removed,
+      };
     };
 
-    let selected =
+    const selected =
       canUseRest && root.descendants !== undefined && size <= MAX_RACED_REPLIES
-        ? await selectDiscussion(
-            preferred,
-            walk,
-            Math.max(0, start + BULK_HEAD_START_MS - performance.now()),
-          )
+        ? await selectDiscussion(preferred, walk, start + BULK_HEAD_START_MS - performance.now())
         : ((await preferred) ?? (await walk()));
-    // A reader already has the quick page. Give a bounded live walk a chance
-    // to recover nested replies when both bulk providers trail Firebase.
-    if (mode === "verified" && canUseSocket && selected.post.commentsLagging) {
-      const live = await walk().catch(() => null);
-      if (live && live.post.comments_count > selected.post.comments_count) selected = live;
-    }
     provider = selected.provider;
     controller.abort();
     const post = await fillMissingRoots(root, selected, budget);
     commentsLagging = post.commentsLagging ?? false;
-    return { kind: "post", post } as const;
+    for (const id of selected.removed ?? []) removed.add(id);
+    return { kind: "post", post, removed } as const;
   } finally {
     controller.abort();
     console.info(

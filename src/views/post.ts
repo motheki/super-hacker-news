@@ -5,7 +5,7 @@ import { comments } from "~/views/comment";
 import { richText } from "~/views/rich-text";
 import { storySource, storyStats } from "~/views/story";
 
-export function postContent(post: Post) {
+export function postContent(post: Post, needsVerification = post.commentsLagging) {
   const externalUrl = isSafeExternalUrl(post.url) ? post.url : null;
   return html`<article class="post-header">
       <h1>
@@ -23,7 +23,10 @@ export function postContent(post: Post) {
     </article>
 
     <section aria-label="Comments" id="comments">
-      <h2>${post.comments_count === 0 ? "No comments yet" : "Discussion"}</h2>
+      <h2>
+        ${!needsVerification && post.comments_count === 0 ? "No comments yet" : "Discussion"}
+        ${needsVerification && html`<a class="text-link meta" href="https://news.ycombinator.com/item?id=${post.id}">Read on Hacker News</a>`}
+      </h2>
       ${comments(post.comments)}
     </section>`;
 }

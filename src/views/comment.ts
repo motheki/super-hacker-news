@@ -61,10 +61,18 @@ export function comments(
 
 // The browser keeps existing threads in place. Send one sanitized article per
 // missing ID, parents first, even if a new reply contains already visible children.
-export function missingReplies(items: readonly Comment[], known: ReadonlySet<number>) {
+export function missingReplies(
+  items: readonly Comment[],
+  known: ReadonlySet<number>,
+  removed?: ReadonlySet<number>,
+) {
   const replies: { id: number; parentId?: number; html: string }[] = [];
   function visit(siblings: readonly Comment[], parentId?: number, rootId?: number) {
     for (const item of siblings) {
+      if (removed?.has(item.id)) {
+        visit(item.comments, parentId, rootId);
+        continue;
+      }
       const root = rootId ?? item.id;
       if (!known.has(item.id)) {
         replies.push({

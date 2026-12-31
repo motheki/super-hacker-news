@@ -1,3 +1,4 @@
+import type { ExecutionContext, KVNamespace } from "void/cloudflare";
 import { remainingCache, STATIC_CACHE } from "~/lib/cache";
 import { getBestStoryIds } from "~/lib/sitemap";
 import { SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "~/lib/site";

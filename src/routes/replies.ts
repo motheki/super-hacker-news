@@ -40,9 +40,15 @@ export async function repliesRoute(request: Request, id: string) {
   try {
     const { value } = await getPostTarget(postId, "verified");
     if (value.kind !== "post") return new Response(null, { status: 404 });
-    const replies = missingReplies(value.post.comments, new Set(ids));
-    if (replies.length === 0) return new Response(null, { status: 204 });
-    return Response.json({ postId, replies }, { headers: { "cache-control": "no-store" } });
+    const known = new Set(ids);
+    const hidden = "removed" in value ? value.removed : undefined;
+    const replies = missingReplies(value.post.comments, known, hidden);
+    const removed = hidden && [...hidden].filter((id) => known.has(id));
+    if (!removed?.length && replies.length === 0) return new Response(null, { status: 204 });
+    return Response.json(
+      { postId, replies, removed },
+      { headers: { "cache-control": "no-store" } },
+    );
   } catch (error) {
     return new Response(null, { status: error instanceof DataMissingError ? 404 : 503 });
   }

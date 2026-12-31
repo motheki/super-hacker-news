@@ -54,7 +54,7 @@ function appendReplies(section: Element, replies: Updates) {
     if (label)
       label.textContent = "[" + (1 + ancestor.querySelectorAll(".comment").length) + " more]";
   }
-  const count = section.querySelectorAll(".comment").length;
+  const count = section.querySelectorAll(".comment:not([data-removed])").length;
   const link = document.querySelector(".post-header .comment-count");
   if (link) link.textContent = count + (count === 1 ? " comment" : " comments");
 }
@@ -71,12 +71,16 @@ export async function verifyReplies(postId: number, signal: AbortSignal) {
     body: JSON.stringify(known),
     mode: "same-origin",
     priority: "low",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(20_000)]),
+    // The last large-discussion retry can finish after 8 + 24 seconds.
+    signal: AbortSignal.any([signal, AbortSignal.timeout(35_000)]),
   });
+  if (response.status === 404 && !signal.aborted && section.isConnected) {
+    document.querySelector(".post-header")?.remove();
+    section.textContent = document.title = "This story is no longer available.";
+  }
   if (response.status !== 200) return;
-  const update: { postId: number; replies: Updates } = await response.json();
-  if (signal.aborted || !section.isConnected || update.postId !== postId || !update.replies.length)
-    return;
+  const update: { postId: number; replies: Updates; removed?: number[] } = await response.json();
+  if (signal.aborted || !section.isConnected || update.postId !== postId) return;
 
   const hash = location.hash.slice(1);
   const missingTarget = /^comment-\d+$/u.test(hash) && !document.getElementById(hash);
@@ -84,6 +88,15 @@ export async function verifyReplies(postId: number, signal: AbortSignal) {
   const anchor =
     scrollY > 0 ? document.elementFromPoint(innerWidth / 2, y)?.closest(".comment") : null;
   const top = anchor?.getBoundingClientRect().top;
+  // Mask only confirmed removals. Preserve their readable children and links.
+  for (const id of update.removed ?? []) {
+    const article = document.getElementById("comment-" + id);
+    const body = article?.querySelector(":scope > details > .comment-content");
+    if (!article || !body || !section.contains(article)) continue;
+    article.dataset.removed = "";
+    body.textContent = "[removed]";
+    article.querySelector(":scope > details > summary > a[data-prefetch]")?.remove();
+  }
   appendReplies(section, update.replies);
   if (anchor && top !== undefined) {
     // Compensate only for displacement left after native scroll anchoring.

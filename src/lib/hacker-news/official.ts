@@ -29,7 +29,12 @@ function nowSeconds() {
   return Math.floor(Date.now() / 1_000);
 }
 
-export async function getOfficialItem(itemId: number, budget: RequestBudget, signal?: AbortSignal) {
+export async function getOfficialItem(
+  itemId: number,
+  budget: RequestBudget,
+  signal?: AbortSignal,
+  retryCount?: number,
+) {
   return fetchJson(
     `${OFFICIAL_API}/item/${itemId}.json`,
     (value) => {
@@ -42,6 +47,7 @@ export async function getOfficialItem(itemId: number, budget: RequestBudget, sig
       budget,
       operation: "item",
       signal,
+      retryCount,
       provider: "official",
     },
   );
@@ -102,8 +108,13 @@ export async function getOfficialPost(
   root: OfficialItem,
   budget: RequestBudget,
   signal: AbortSignal,
+  removed: Set<number>,
 ): Promise<Post | null> {
-  const items = await loadDescendants(root, (id) => getOfficialItem(id, budget, signal));
+  const items = await loadDescendants(root, async (id) => {
+    const item = await getOfficialItem(id, budget, signal);
+    if (item?.dead || item?.deleted) removed.add(id);
+    return item;
+  });
   return toOfficialPost(root, items, nowSeconds());
 }
 

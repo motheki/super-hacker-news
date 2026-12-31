@@ -12,7 +12,7 @@ export default defineConfig({
     compatibility_date: "2026-12-07",
     compatibility_flags: ["global_fetch_strictly_public", "nodejs_als"],
     version_metadata: { binding: "VERSION" },
-    // Preview builds read Firebase directly and cannot write to production KV.
+    // Preview builds have neither production KV nor a refresh schedule.
     kv_namespaces: preview ? [] : [{ binding: "SITEMAP", id: "3e0d0277719347ceaee3f6d5d73f5b0c" }],
     assets: {
       directory: "public",
@@ -24,7 +24,7 @@ export default defineConfig({
     workers_dev: true,
     preview_urls: true,
     routes: preview ? [] : [{ pattern: "superhn.org", custom_domain: true }],
-    ...(!preview && { triggers: { crons: [] } }),
+    ...(!preview && { triggers: { crons: ["*/2 * * * *"] } }),
     exports: { Renderer: { type: "worker", cache: { enabled: true } } },
     observability: {
       enabled: true,
