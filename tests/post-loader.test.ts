@@ -574,7 +574,9 @@ test("late HNPWA replies can still win while Firebase and HackerWeb are pending"
   );
   const result = await fetchPostTarget(1, new RequestBudget(), "initial");
   ok(result?.kind === "post" && "needsVerification" in result);
-  ok(postContent(result.post, true).value.includes("news.ycombinator.com/item?id=1"));
+  const page = postContent(result.post, true).value;
+  ok(page.includes('id="comment-2"'));
+  ok(!page.includes("news.ycombinator.com/item"));
   deepStrictEqual(requests, ["hnpwa", 1, "bulk"]);
 }, 900);
 
@@ -717,7 +719,8 @@ test("a failed preview keeps the story and requests verification instead of repo
   strictEqual(result.post.comments_count, 0);
   const page = postContent(result.post).value;
   ok(!page.includes("No comments yet") && !page.includes("0 comments"));
-  ok(page.includes("https://news.ycombinator.com/item?id=1"));
+  ok(page.includes('href="#comments"'));
+  ok(!page.includes("news.ycombinator.com/item"));
   deepStrictEqual(requests, ["hnpwa", 1, "bulk", 2]);
 });
 
