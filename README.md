@@ -104,7 +104,7 @@ The Worker builds each reader page once using [HTML templates](src/lib/template.
 
 The [discussion loader](src/lib/hacker-news/post-loader.ts) gives [HNPWA](https://github.com/davideast/hnpwa-api) up to 60 ms to return readable replies on its own. On a miss or delay, the Worker starts HackerWeb and the Firebase story request in parallel. HNPWA can still win during that lookup. The Worker checks HackerWeb against Firebase, redirects comment IDs and rejects missing or hidden stories. If the Firebase request fails or exceeds 900 ms, the Worker gives the two providers up to 180 ms to supply a readable discussion for background verification.
 
-For slow discussions, the Worker starts a batch of up to four top-level Firebase replies once it has the story and 180 ms have elapsed, or sooner if both bulk providers fail. These reads get 600 ms with no retries. A bulk response can still win the race. A link to Hacker News stays available on partial and unchecked discussions. The initial request never waits for a recursive tree walk.
+For slow discussions, the Worker starts a batch of up to four top-level Firebase replies once it has the story and 180 ms have elapsed, or sooner if both bulk providers fail. These reads get 600 ms with no retries. A bulk response can still win the race. The initial request never waits for a recursive tree walk.
 
 ```mermaid
 sequenceDiagram

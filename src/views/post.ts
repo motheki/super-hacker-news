@@ -23,10 +23,7 @@ export function postContent(post: Post, needsVerification = post.commentsLagging
     </article>
 
     <section aria-label="Comments" id="comments">
-      <h2>
-        ${!needsVerification && post.comments_count === 0 ? "No comments yet" : "Discussion"}
-        ${needsVerification && html`<a class="text-link meta" href="https://news.ycombinator.com/item?id=${post.id}">Read on Hacker News</a>`}
-      </h2>
+      <h2>${!needsVerification && post.comments_count === 0 ? "No comments yet" : "Discussion"}</h2>
       ${comments(post.comments)}
     </section>`;
 }
